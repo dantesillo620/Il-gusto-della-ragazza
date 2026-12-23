@@ -225,12 +225,7 @@ export default function Inicio() {
               Abrir en Google Maps
             </a>
           </div>
-          <p className="llegar-credito">
-            Mapa con datos de{" "}
-            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">
-              OpenStreetMap
-            </a>
-          </p>
+
         </section>
 
         <section className="preguntas" aria-labelledby="t-preguntas">
