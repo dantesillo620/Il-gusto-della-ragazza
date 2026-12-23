@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { League_Spartan } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { IngredientesSVG } from "@/components/Pizza";
 import { esPropuesta } from "@/lib/datos";
 import "./globals.css";
@@ -32,6 +33,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <body>
         <IngredientesSVG />
         {children}
+        <Analytics />
       </body>
     </html>
   );

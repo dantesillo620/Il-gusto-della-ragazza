@@ -17,6 +17,10 @@ npm run dev
 - **Fotos:** `public/fotos`
 - **Textos de la página:** `app/page.tsx`
 
+## Publicar
+
+Cada push a `main` publica la página en Vercel. Las visitas se ven en la pestaña Analytics del proyecto.
+
 ## Origen del contenido
 
 Logotipo, menú (enero de 2026), horario y fotos salen de lo que la pizzería publicó en su ficha de Google Maps. El mapa usa datos de OpenStreetMap (ODbL). Los pedidos no pasan por un servidor: el sitio arma el mensaje y el cliente lo envía por WhatsApp.
