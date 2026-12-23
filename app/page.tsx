@@ -259,7 +259,6 @@ export default function Inicio() {
             <br />
             Sábado y domingo de 2 a 10 p.m.
           </p>
-          {esPropuesta && <p className="pie-nota">Propuesta de sitio web. Precios del menú de enero de 2026.</p>}
         </div>
       </footer>
 
