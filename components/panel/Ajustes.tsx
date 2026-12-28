@@ -120,7 +120,7 @@ function EsteEquipo({ llave, soporte }: { llave: string; soporte: Soporte | null
   return (
     <section aria-labelledby="t-equipo">
       <h2 id="t-equipo">En este equipo</h2>
-      <Interruptor puesto={p.timbre} alCambiar={(timbre) => preferir({ timbre })} titulo="Timbre" texto="Suena mientras haya un pedido sin contestar y el panel esté abierto." />
+      <Interruptor puesto={p.timbre} alCambiar={(timbre) => preferir({ timbre })} titulo="Timbre" texto="Con el panel abierto, suena al llegar un pedido y cada minuto hasta que contesten." />
       <Interruptor puesto={p.pantalla} alCambiar={(pantalla) => preferir({ pantalla })} titulo="Pantalla encendida" texto="No se apaga sola mientras estén abiertos o haya pedidos." />
       {soporte === "no" && <p className="ajuste">Este navegador no permite avisos. Usa Chrome, Edge, Firefox o Safari.</p>}
       {activos ? (

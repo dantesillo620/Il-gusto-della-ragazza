@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 let audio: AudioContext | null = null;
 
@@ -15,9 +15,9 @@ export function despertarTimbre() {
   }
 }
 
-/** Dos golpes de campana de mostrador. */
+/** Dos golpes de campana de mostrador. Devuelve si de verdad sonó. */
 export function sonarTimbre() {
-  if (audio?.state !== "running") return;
+  if (audio?.state !== "running") return false;
   const salida = audio.createDynamicsCompressor();
   salida.connect(audio.destination);
   for (const [espera, nota] of [
@@ -40,17 +40,36 @@ export function sonarTimbre() {
       tono.start(cuando);
       tono.stop(cuando + 1.6);
     }
+  return true;
 }
 
-/** Suena una vez al empezar y, si `insistir`, cada cuatro segundos hasta que `sonando` sea falso. */
-export function useTimbre(sonando: boolean, insistir: boolean) {
+/** Un minuto, con medio segundo de margen porque se revisa cada segundo. */
+const CADA = 59_500;
+
+/**
+ * Suena en cuanto aparece un pedido nuevo en `llaman` y, si `insistir`, otra vez cada minuto mientras quede alguno.
+ * Contestar uno no hace sonar a los demás ni les cambia el compás.
+ */
+export function useTimbre(llaman: number[], insistir: boolean) {
+  const antes = useRef<string[]>([]);
+  /** Cuándo vuelve a sonar; 0 es cuanto antes. */
+  const proxima = useRef(0);
+  const numeros = llaman.join();
+
   useEffect(() => {
-    if (!sonando) return;
-    sonarTimbre();
-    if (!insistir) return;
-    const t = setInterval(sonarTimbre, 4_000);
+    const ahora = numeros ? numeros.split(",") : [];
+    if (ahora.some((n) => !antes.current.includes(n))) proxima.current = 0;
+    antes.current = ahora;
+    if (!ahora.length) return;
+    // El audio tarda en despertar y una llamada lo puede interrumpir: si no sonó, se vuelve a intentar al segundo.
+    const revisar = () => {
+      const toca = proxima.current === 0 || (insistir && Date.now() >= proxima.current);
+      if (toca && sonarTimbre()) proxima.current = Date.now() + CADA;
+    };
+    revisar();
+    const t = setInterval(revisar, 1_000);
     return () => clearInterval(t);
-  }, [sonando, insistir]);
+  }, [numeros, insistir]);
 }
 
 /** Evita que la pantalla se apague mientras `activa`. */

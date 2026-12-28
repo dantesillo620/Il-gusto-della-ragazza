@@ -93,7 +93,7 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
   // Fuera de horario y sin pedidos casi no se pregunta, para que la base de datos descanse.
   useSondeo(consultar, hayMovimiento ? 5_000 : 30 * MINUTO, hayMovimiento ? 15_000 : null);
 
-  useTimbre(prefiere.timbre && despierto && llaman.length > 0, estado.abierto);
+  useTimbre(prefiere.timbre && despierto ? llaman.map((p) => p.numero) : [], estado.abierto);
   usePantallaEncendida(prefiere.pantalla && hayMovimiento);
 
   useEffect(() => {
@@ -183,7 +183,7 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
         )}
         {llaman.length > 0 && prefiere.timbre && (
           <div className="franja" data-tono="llama">
-            <p>{!despierto ? "Toca la pantalla para que suene el timbre." : !llaman.some((p) => p.estado === "nuevo") ? "Un cliente canceló su pedido." : estado.abierto ? "Suena hasta que contestes." : "Llegó un pedido."}</p>
+            <p>{!despierto ? "Toca la pantalla para que suene el timbre." : !llaman.some((p) => p.estado === "nuevo") ? "Un cliente canceló su pedido." : estado.abierto ? "Suena cada minuto." : "Llegó un pedido."}</p>
             <button type="button" className="boton-texto" onClick={callar}>
               Callar
             </button>

@@ -43,7 +43,7 @@ nuevo → en preparación → listo → en camino → entregado
 
 «En camino» solo existe a domicilio. El cliente puede cancelar mientras no se esté preparando; la pizzería, en cualquier momento y con un motivo que el cliente lee.
 
-**Cómo se entera la pizzería.** Con el panel abierto suena un timbre hasta que contestan. Con el panel cerrado llega una notificación del sistema, que se repite a los 2 y a los 4 minutos si nadie contesta. En iPhone y iPad las notificaciones solo funcionan si antes se agrega el panel a la pantalla de inicio.
+**Cómo se entera la pizzería.** Con el panel abierto suena un timbre al llegar cada pedido y otra vez cada minuto hasta que contestan. Con el panel cerrado llega una notificación del sistema, que se repite a los 2 y a los 4 minutos si nadie contesta. En iPhone y iPad las notificaciones solo funcionan si antes se agrega el panel a la pantalla de inicio.
 
 ## Cómo está hecho
 
