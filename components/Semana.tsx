@@ -1,13 +1,24 @@
 "use client";
 
 import { horario } from "@/lib/datos";
-import { dias, hora } from "@/lib/horario";
+import { dias, hora, modoVigente } from "@/lib/horario";
 import { useEstado } from "./Estado";
+import { useTienda } from "./Tienda";
 
 const orden = [1, 2, 3, 4, 5, 6, 0];
 
 export function Semana() {
   const e = useEstado();
+  const { tienda } = useTienda();
+  const modo = e && modoVigente(tienda, new Date());
+  const aviso =
+    modo === "cerrado"
+      ? "Hoy no abrimos."
+      : modo === "abierto"
+        ? `Hoy sí estamos. ${e!.texto}`
+        : e?.festivo
+          ? "Hoy es día festivo y el horario puede cambiar. Llama antes de venir."
+          : null;
   return (
     <>
       <ol className="semana">
@@ -37,7 +48,7 @@ export function Semana() {
           );
         })}
       </ol>
-      {e?.festivo && <p className="semana-aviso">Hoy es día festivo y el horario puede cambiar. Llama antes de venir.</p>}
+      {aviso && <p className="semana-aviso">{aviso}</p>}
     </>
   );
 }

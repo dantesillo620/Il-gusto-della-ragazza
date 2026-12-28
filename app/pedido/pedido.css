@@ -1,0 +1,273 @@
+/* ---------- Seguimiento del pedido ---------- */
+
+body:has(.seg) {
+  background: var(--noche);
+}
+
+.seg {
+  --foco: var(--farol);
+  overflow: clip;
+  background: var(--noche);
+  color: var(--blanco);
+}
+
+.seg-logo {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: calc(clamp(7.5rem, 12vw, 11rem) + var(--margen));
+  padding: clamp(1rem, 2vw, 1.75rem) 0 0 var(--margen);
+}
+
+.seg-cargando,
+.seg-nada {
+  min-height: 80svh;
+  padding: 6rem var(--margen);
+}
+
+.seg-nada h1 {
+  font-size: clamp(2.8rem, 7vw, 6rem);
+}
+
+.seg-nada p {
+  max-width: 26em;
+  margin: 1.5rem 0 2rem;
+}
+
+.seg-estado {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.5rem, 4vw, 5rem);
+  min-height: min(76svh, 48rem);
+  padding: 1rem var(--margen) 3rem;
+}
+
+.seg-pizza {
+  grid-column: 2;
+  grid-row: 1;
+  width: min(118%, 88svh);
+  margin-block: -5rem -3rem;
+  justify-self: start;
+  transition: filter 400ms;
+}
+
+.seg-pizza[data-estado="cancelado"] {
+  filter: grayscale(1) brightness(0.55);
+}
+
+.seg h1 {
+  font-size: clamp(3rem, 6.6vw, 7.5rem);
+}
+
+.seg-texto [role="status"] p {
+  max-width: 24em;
+  margin-top: 1.1rem;
+}
+
+.seg-tardan {
+  max-width: 24em;
+  margin-top: 1rem;
+  color: var(--farol);
+  font-weight: 600;
+}
+
+.seg-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.75rem;
+  margin-top: 1.4rem;
+}
+
+.seg-avisos {
+  color: #c9cde3;
+}
+
+p.seg-avisos {
+  margin-top: 0.6rem;
+}
+
+.seg-sin {
+  margin-top: 0.8rem;
+  color: #ff9a94;
+  font-weight: 600;
+}
+
+.seg-pasos {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 0.5rem;
+  padding: 0 var(--margen) clamp(2.5rem, 5vw, 4rem);
+}
+
+.seg-pasos li {
+  display: grid;
+  gap: 0.15rem;
+  padding-top: 0.9rem;
+  border-top: 6px solid var(--noche-3);
+  color: #9aa1c9;
+}
+
+.seg-pasos li[data-hecho] {
+  border-color: var(--farol);
+  color: var(--blanco);
+}
+
+.seg-pasos li[aria-current] span {
+  font-weight: 700;
+}
+
+.seg-pasos time {
+  min-height: 1.35em;
+  font-variant-numeric: tabular-nums;
+}
+
+.seg-resumen {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  gap: 0 clamp(2rem, 6vw, 7rem);
+  padding: clamp(3rem, 6vw, 5.5rem) var(--margen) clamp(4rem, 7vw, 6rem);
+  background: var(--blanco);
+  color: var(--noche);
+  --foco: var(--coral-hondo);
+}
+
+.seg-resumen > * {
+  grid-column: 2;
+}
+
+.seg-resumen-titulo {
+  grid-column: 1;
+  grid-row: 1 / span 5;
+}
+
+.seg-resumen h2 {
+  font-size: clamp(2.4rem, 4.6vw, 4.6rem);
+}
+
+.seg-resumen-titulo p {
+  max-width: 20em;
+  margin-top: 0.9rem;
+  color: var(--gris);
+}
+
+.seg-resumen li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--linea);
+}
+
+.seg-resumen li:first-child {
+  padding-top: 0;
+}
+
+.seg-resumen li div p {
+  margin-top: 0.25rem;
+  color: var(--gris);
+  font-size: 1.0625rem;
+  line-height: 1.25;
+}
+
+.seg-resumen li > p {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.seg-nota {
+  margin-top: 1rem;
+}
+
+.seg-resumen .cuenta {
+  margin-top: 1.25rem;
+}
+
+.seg-cancelar {
+  justify-self: start;
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 900px) {
+  .seg-estado {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 0;
+    min-height: 0;
+    padding-top: 0;
+    padding-bottom: 2.5rem;
+  }
+  .seg-pizza {
+    grid-column: 1;
+    grid-row: auto;
+    width: 88vw;
+    margin: -3.2rem -26vw 1.6rem auto;
+  }
+  .seg h1 {
+    font-size: clamp(3rem, 14vw, 5rem);
+  }
+  .seg-pasos {
+    grid-auto-flow: row;
+    gap: 0;
+  }
+  .seg-pasos li {
+    grid-template-columns: 1fr auto;
+    padding: 0.65rem 0 0.45rem 1rem;
+    border-top: 0;
+    border-left: 5px solid var(--noche-3);
+  }
+  .seg-resumen {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .seg-resumen > *,
+  .seg-resumen-titulo {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .seg-resumen ul {
+    margin-top: 2rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes hornear {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  .seg-pizza[data-estado="preparando"] svg {
+    animation: hornear 140s linear infinite;
+  }
+}
+
+/* ---------- Aviso de privacidad ---------- */
+
+.privacidad {
+  max-width: 44rem;
+  padding: clamp(1.25rem, 3vw, 2.5rem) var(--margen) var(--aire);
+}
+
+.privacidad > a:first-child {
+  display: inline-block;
+  width: 9rem;
+  padding: 0.75rem;
+  margin: 0 0 clamp(2.5rem, 6vw, 4.5rem) -0.75rem;
+  border-radius: 0.8rem;
+  background: var(--noche);
+  color: var(--blanco);
+}
+
+.privacidad h1 {
+  margin-bottom: 1.5rem;
+  font-size: clamp(2.6rem, 6vw, 4.6rem);
+}
+
+.privacidad h2 {
+  margin: 2.2rem 0 0.5rem;
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}

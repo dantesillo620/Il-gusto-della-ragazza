@@ -1,0 +1,77 @@
+// Llena la base local con pedidos de ejemplo para ver el panel en movimiento. Borra los pedidos que hubiera.
+import { randomUUID } from "node:crypto";
+import type { Accion } from "@/lib/estados";
+import { claveDeDia, momento } from "@/lib/horario";
+import { ejecutar, fila } from "@/lib/servidor/bd";
+import { crearPedido, moverPedido } from "@/lib/servidor/pedidos";
+import { cifrarClave } from "@/lib/servidor/sesion";
+import { totalDe, articulo } from "@/lib/carta";
+import type { PedidoRevisado } from "@/lib/solicitud";
+import { tiendaApagada } from "@/lib/tienda";
+
+if (!["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL!).hostname)) throw new Error("Los ejemplos son solo para la base de datos local.");
+
+/** Solo sirve en la base local. */
+const CLAVE_LOCAL = "tres pizzas calientes";
+
+await ejecutar("truncate pedidos, avisos, intentos restart identity cascade");
+const { clave } = (await fila<{ clave: string | null }>("select clave from ajustes"))!;
+if (!clave) await ejecutar("update ajustes set clave = $1", [await cifrarClave(CLAVE_LOCAL)]);
+await ejecutar("update ajustes set modo = 'abierto', modo_hasta = now() + interval '3 hours', envio = 40, pagos = '{efectivo,transferencia}'");
+
+const tienda = { ...tiendaApagada, lista: true, envio: 40 };
+const hace = (minutos: number) => new Date(Date.now() - minutos * 60_000);
+
+async function ejemplo(datos: Partial<PedidoRevisado> & { lleva: [string, number][] }, llego: number, pasos: [Accion, number, Record<string, unknown>?][] = []) {
+  const { lleva, ...resto } = datos;
+  const renglones = lleva.map(([clave, cantidad]) => ({ ...articulo(clave)!, cantidad }));
+  const { pedido } = await crearPedido(
+    {
+      intento: randomUUID(),
+      renglones,
+      subtotal: totalDe(renglones),
+      entrega: "llevar",
+      para: null,
+      nombre: "Ana López",
+      telefono: "3435550101",
+      direccion: null,
+      referencias: null,
+      ubicacion: null,
+      pago: "efectivo",
+      pagaCon: null,
+      nota: null,
+      ...resto,
+    },
+    tienda,
+  );
+  await ejecutar("update pedidos set creado_en = $2, actualizado_en = $2 where id = $1", [pedido.numero, hace(llego)]);
+  for (const [accion, minutos, extra] of pasos) await moverPedido(pedido.numero, accion, { minutos: 30, envio: 40, motivo: "Ya vamos a cerrar", ...extra }, hace(minutos));
+  return pedido.numero;
+}
+
+// Ayer
+const ayer = await ejemplo({ nombre: "Lupita", lleva: [["casa:mexicana", 2]] }, 1500, [["aceptar", 1495], ["lista", 1465], ["entregar", 1455]]);
+await ejecutar("update pedidos set creado_en = $2 where id = $1", [ayer, momento(new Date(), -1, 19 * 60 + 12)]);
+// Hoy, ya terminados
+await ejemplo({ nombre: "Jorge", entrega: "aqui", lleva: [["casa:especial", 1], ["bebida:corona-clara", 4]] }, 95, [["aceptar", 93], ["lista", 65], ["entregar", 62]]);
+await ejemplo({ nombre: "Familia Ruiz", pago: "transferencia", lleva: [["casa:ragazza", 3], ["bebida:refresco-familiar", 2]] }, 80, [["aceptar", 78], ["lista", 44], ["entregar", 38]]);
+await ejemplo({ nombre: "Paty", entrega: "domicilio", direccion: "Camino a Las Piedrotas km 4", lleva: [["casa:hawaiana", 1]] }, 70, [["cancelar", 66, { motivo: "No llegamos a esa dirección" }]]);
+// En curso
+await ejemplo(
+  { nombre: "Rosa Elena", entrega: "domicilio", direccion: "Matamoros 87", referencias: "Casa amarilla, frente a la tienda", ubicacion: { lat: 19.9486, lng: -103.7601 }, pagaCon: 500, lleva: [["casa:italiana", 1], ["bebida:refresco", 2]] },
+  41,
+  [["aceptar", 39], ["lista", 8], ["salio", 5]],
+);
+await ejemplo({ nombre: "Memo", lleva: [["casa:chiperoni", 2]] }, 36, [["aceptar", 34], ["lista", 2]]);
+await ejemplo({ nombre: "Doña Carmen", nota: "Una sin cebolla, por favor. Es para un cumpleaños.", lleva: [["casa:especial", 2], ["casa:hawaiana", 1]] }, 33, [["aceptar", 32]]);
+await ejemplo({ nombre: "Luis Ángel", entrega: "aqui", lleva: [["armada:jamon+jalapeno:queso", 1], ["bebida:agua", 2]] }, 14, [["aceptar", 12]]);
+await ejemplo({ nombre: "Grupo de Ciclismo", para: momento(hace(0), 1, 20 * 60), lleva: [["casa:carnes-frias", 4], ["casa:vegetariana", 2], ["bebida:refresco-familiar", 3]] }, 50, [["aceptar", 48]]);
+// Por contestar
+await ejemplo(
+  { nombre: "Sofía Hernández", entrega: "domicilio", direccion: "Hidalgo 12", referencias: "Portón verde, tocar fuerte", ubicacion: { lat: 19.9527, lng: -103.7589 }, pagaCon: 1000, nota: "La Ragazza sin aceituna", lleva: [["casa:ragazza", 2], ["bebida:refresco", 1]] },
+  5,
+);
+await ejemplo({ nombre: "Beto", lleva: [["casa:pinaroni", 1]] }, 0);
+
+console.log(`Listo: ${claveDeDia(new Date())}, con pedidos en cada estado. La contraseña local del panel está en scripts/ejemplo.mts, si no habías creado otra.`);
+process.exit();

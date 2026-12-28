@@ -63,6 +63,7 @@ a {
 
 button,
 input,
+select,
 textarea {
   font: inherit;
   color: inherit;
@@ -614,8 +615,7 @@ h4 {
   font-variant-numeric: tabular-nums;
 }
 
-.cantidad svg,
-.hoja-cerrar svg,
+.icono,
 .preguntas svg {
   width: 1.1rem;
   fill: none;
@@ -1230,14 +1230,6 @@ h4 {
   font-style: normal;
 }
 
-.llegar-credito {
-  position: absolute;
-  right: var(--margen);
-  bottom: 1rem;
-  font-size: 0.95rem;
-  color: #c9cde3;
-}
-
 @media (max-width: 900px) {
   .llegar {
     display: block;
@@ -1374,34 +1366,53 @@ h4 {
   z-index: 10;
   right: var(--margen);
   bottom: max(1.25rem, env(safe-area-inset-bottom));
-  visibility: hidden;
-  transform: translateY(150%);
-  transition:
-    transform 280ms var(--salida),
-    visibility 0s 280ms;
-}
-
-.barra[data-visible] {
-  visibility: visible;
-  transform: none;
-  transition: transform 280ms var(--salida);
-}
-
-.barra button {
   display: flex;
-  justify-content: space-between;
-  gap: 1.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  pointer-events: none;
+}
+
+.barra-pedido,
+.barra-seguir {
   padding: 1.15rem 1.6rem 0.95rem;
   border: 0;
   border-radius: 99px;
-  background: var(--coral);
-  color: var(--noche);
   box-shadow:
     0 0 0 3px var(--blanco),
     0 12px 30px rgb(13 18 40 / 0.35);
   font-size: 1.25rem;
   font-weight: 700;
   line-height: 1;
+  pointer-events: auto;
+}
+
+.barra-seguir {
+  background: var(--noche);
+  color: var(--blanco);
+  text-align: center;
+  text-decoration: none;
+}
+
+.barra-pedido {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  background: var(--coral);
+  color: var(--noche);
+  transition:
+    transform 280ms var(--salida),
+    visibility 0s;
+}
+
+.barra-pedido:not([data-visible]) {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  visibility: hidden;
+  transform: translateY(150%);
+  transition:
+    transform 280ms var(--salida),
+    visibility 0s 280ms;
 }
 
 .barra-total {
@@ -1436,11 +1447,12 @@ h4 {
   }
 }
 
-.hoja::backdrop {
+.hoja::backdrop,
+.aviso::backdrop {
   background: rgb(13 18 40 / 0.6);
 }
 
-body:has(.hoja[open]) {
+body:has(dialog[open]) {
   overflow: hidden;
 }
 
@@ -1449,17 +1461,21 @@ body:has(.hoja[open]) {
   padding: 1.75rem clamp(1.25rem, 4vw, 2rem) 2rem;
 }
 
-.hoja header {
+.hoja header,
+.aviso header {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .hoja h2 {
+  flex: 1;
   font-size: 2.6rem;
+  outline: none;
 }
 
-.hoja-cerrar {
+.hoja-cerrar,
+.hoja-volver {
   display: grid;
   place-items: center;
   width: 3rem;
@@ -1467,6 +1483,10 @@ body:has(.hoja[open]) {
   margin-right: -0.9rem;
   border: 0;
   background: none;
+}
+
+.hoja-volver {
+  margin: 0 0.1rem 0 -0.9rem;
 }
 
 .hoja-vacia {
@@ -1510,71 +1530,6 @@ body:has(.hoja[open]) {
   font-variant-numeric: tabular-nums;
 }
 
-.hoja-entrega {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-  margin-top: 1.5rem;
-  padding: 0;
-  border: 0;
-}
-
-.hoja-entrega legend,
-.hoja-nota span {
-  margin-bottom: 0.6rem;
-  padding: 0;
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.hoja-entrega label {
-  position: relative;
-  cursor: pointer;
-}
-
-.hoja-entrega input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.hoja-entrega span {
-  display: grid;
-  place-items: center;
-  min-height: 3.1rem;
-  padding: 0.35rem 0.4rem 0.15rem;
-  border-radius: 0.8rem;
-  box-shadow: inset 0 0 0 2px var(--linea);
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.05;
-  text-align: center;
-}
-
-.hoja-entrega input:checked + span {
-  background: var(--noche);
-  box-shadow: none;
-  color: var(--blanco);
-}
-
-.hoja-entrega input:focus-visible + span {
-  outline: 3px solid var(--coral-hondo);
-  outline-offset: 2px;
-}
-
-.hoja-nota {
-  display: grid;
-  margin-top: 1.4rem;
-}
-
-.hoja-nota textarea {
-  padding: 0.8rem 0.9rem;
-  border: 2px solid #878b9f;
-  border-radius: 0.8rem;
-  resize: vertical;
-}
-
 .hoja footer {
   display: grid;
   gap: 0.6rem;
@@ -1604,18 +1559,195 @@ body:has(.hoja[open]) {
   line-height: 1.3;
 }
 
+.hoja-ayuda:empty {
+  display: none;
+}
+
 .hoja footer .hoja-vaciar {
   color: var(--gris);
   font-size: 1.0625rem;
   font-weight: 500;
 }
 
+/* Formularios: el pedido, el panel y la entrada */
+
+.campo {
+  display: grid;
+  margin-top: 1.4rem;
+}
+
+.campo > span,
+.campo label,
+.opciones legend {
+  margin-bottom: 0.6rem;
+  padding: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.campo input,
+.campo select,
+.campo textarea {
+  width: 100%;
+  min-height: 3.2rem;
+  padding: 0.85rem 0.9rem 0.6rem;
+  border: 2px solid #878b9f;
+  border-radius: 0.8rem;
+  background-color: var(--blanco);
+  color: var(--noche);
+  font-size: 1.1875rem;
+}
+
+.campo textarea {
+  resize: vertical;
+}
+
+.campo select {
+  padding-right: 2.8rem;
+  background: var(--blanco) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 9' fill='none' stroke='%230d1228' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 5.5 5.5 5.5-5.5'/%3E%3C/svg%3E") no-repeat right 1.1rem center / 0.85rem;
+  appearance: none;
+}
+
+.campo [aria-invalid="true"] {
+  border-color: var(--coral-hondo);
+}
+
+.campo-error,
+.falla {
+  margin-top: 0.45rem;
+  color: var(--coral-hondo);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.falla:empty {
+  display: none;
+}
+
+.opciones {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+  padding: 0;
+  border: 0;
+}
+
+.opciones label {
+  position: relative;
+  cursor: pointer;
+}
+
+.opciones input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.opciones span {
+  display: grid;
+  place-items: center;
+  min-height: 3.1rem;
+  padding: 0.35rem 0.4rem 0.15rem;
+  border-radius: 0.8rem;
+  box-shadow: inset 0 0 0 2px var(--linea);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.05;
+  text-align: center;
+}
+
+.opciones input:checked + span {
+  background: var(--noche);
+  box-shadow: none;
+  color: var(--blanco);
+}
+
+.opciones input:focus-visible + span {
+  outline: 3px solid var(--coral-hondo);
+  outline-offset: 2px;
+}
+
+.ubicacion .boton-texto {
+  font-size: 1.0625rem;
+}
+
+.cuenta {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 1rem;
+  align-items: baseline;
+}
+
+.cuenta dd {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.cuenta .cuenta-total {
+  font-weight: 700;
+}
+
+.cuenta dd.cuenta-total {
+  font-size: 2.4rem;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+/* Preguntas cortas: cancelar, cambiar cómo está la tienda */
+
+.aviso {
+  --foco: var(--coral-hondo);
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 1.5rem;
+  background: var(--blanco);
+  color: var(--noche);
+  transition:
+    opacity 180ms,
+    transform 180ms var(--salida);
+}
+
+@starting-style {
+  .aviso[open] {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+.aviso > * {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.75rem 1.5rem 1.25rem;
+}
+
+.aviso h2 {
+  font-size: 2.1rem;
+}
+
+.aviso .boton {
+  margin-top: 0.5rem;
+}
+
+.aviso .boton-texto {
+  justify-self: center;
+}
+
 @media (max-width: 900px) {
   .barra {
     left: var(--margen);
+    flex-direction: column;
+    align-items: stretch;
   }
-  .barra button {
-    width: 100%;
+  .barra-pedido:not([data-visible]) {
+    left: 0;
   }
   .hoja {
     width: 100vw;

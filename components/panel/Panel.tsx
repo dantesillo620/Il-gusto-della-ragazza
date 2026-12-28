@@ -1,0 +1,269 @@
+"use client";
+
+import { startTransition, useEffect, useRef, useState, ViewTransition } from "react";
+import { useReloj } from "@/lib/ahora";
+import { registrarAvisos, permiso, useSoporte } from "@/lib/avisos";
+import { api, ErrorDeApi, mensajeDe } from "@/lib/cliente";
+import { alHacer, terminado, type Accion, type EstadoPedido, type PedidoPanel } from "@/lib/estados";
+import { estadoEn, MINUTO, modoVigente } from "@/lib/horario";
+import { usePreferencias } from "@/lib/preferencias";
+import { useSondeo } from "@/lib/sondeo";
+import type { Tienda } from "@/lib/tienda";
+import { despertarTimbre, usePantallaEncendida, useTimbre } from "@/lib/timbre";
+import { Logo } from "../Logo";
+import { Ajustes } from "./Ajustes";
+import { ActivarAvisos } from "./ActivarAvisos";
+import { CancelarPedido } from "./Cancelar";
+import { Comanda, type Mover } from "./Comanda";
+import { Historial } from "./Historial";
+import { hastaCuando, ModoDeLaTienda } from "./Modo";
+
+const grupos: { id: string; titulo: string; estados: EstadoPedido[]; vacio: string }[] = [
+  { id: "nuevos", titulo: "Por contestar", estados: ["nuevo", "cancelado"], vacio: "Nadie está esperando respuesta." },
+  { id: "cocina", titulo: "En preparación", estados: ["preparando"], vacio: "Nada en el horno." },
+  { id: "listos", titulo: "Listos", estados: ["listo", "en_camino"], vacio: "Nada por entregar." },
+  { id: "despues", titulo: "Para más tarde", estados: ["aceptado"], vacio: "Nada apartado." },
+];
+
+const vistas = [
+  ["pedidos", "Pedidos"],
+  ["historial", "Historial"],
+  ["ajustes", "Ajustes"],
+] as const;
+
+const hecho: Partial<Record<Accion | "hora", (p: PedidoPanel) => string>> = {
+  empezar: (p) => `El pedido ${p.numero} pasó a preparación.`,
+  lista: (p) => `El pedido ${p.numero} está listo.`,
+  salio: (p) => `El pedido ${p.numero} va en camino.`,
+  entregar: (p) => `El pedido ${p.numero} quedó entregado.`,
+  cancelar: (p) => `Cancelaste el pedido ${p.numero}.`,
+};
+
+/** Cuántos esperan respuesta, en la pestaña y en el ícono de la pantalla de inicio. */
+function marcarPendientes(n: number) {
+  document.title = n ? `(${n}) Pedidos` : "Pedidos";
+  if (n) navigator.setAppBadge?.(n).catch(() => {});
+  else navigator.clearAppBadge?.().catch(() => {});
+}
+
+/** Sin sesión no hay nada que enseñar: se vuelve a cargar y aparece la entrada. */
+export function alFallar(e: unknown) {
+  if (e instanceof ErrorDeApi && e.estado === 401) location.reload();
+  return mensajeDe(e);
+}
+
+export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; tienda: Tienda; ahora: number }; llave: string }) {
+  const [pedidos, setPedidos] = useState(inicial.pedidos);
+  const [tienda, setTienda] = useState(inicial.tienda);
+  const [ahora, ajustarReloj] = useReloj(inicial.ahora);
+  const [vista, setVista] = useState<(typeof vistas)[number][0]>("pedidos");
+  const [sinConexion, setSinConexion] = useState(false);
+  const [ocupados, setOcupados] = useState<number[]>([]);
+  const [cancelando, setCancelando] = useState<PedidoPanel | null>(null);
+  const [nota, setNota] = useState<{ texto: string; deshacer?: PedidoPanel } | null>(null);
+  /** Números de pedido que alguien ya vio: su timbre no vuelve a sonar. */
+  const [vistos, setVistos] = useState<number[]>([]);
+  const [despierto, setDespierto] = useState(false);
+  const cambios = useRef(0);
+  const prefiere = usePreferencias();
+  const soporte = useSoporte();
+
+  const estado = estadoEn(tienda, new Date(ahora));
+  const enPausa = modoVigente(tienda, new Date(ahora)) === "pausa";
+  const visibles = pedidos.filter((p) => !terminado(p.estado) || (p.canceladoPor === "cliente" && !vistos.includes(p.numero)));
+  const nuevos = visibles.filter((p) => p.estado === "nuevo");
+  const llaman = visibles.filter((p) => (p.estado === "nuevo" || p.estado === "cancelado") && !vistos.includes(p.numero));
+  const hayMovimiento = estado.abierto || visibles.some((p) => !p.para || Date.parse(p.para) - ahora < 120 * MINUTO);
+
+  const consultar = async () => {
+    const version = cambios.current;
+    try {
+      const r = await api<typeof inicial>("panel/pedidos");
+      setSinConexion(false);
+      ajustarReloj(r.ahora);
+      // Si mientras tanto se movió un pedido desde aquí, esta respuesta ya es vieja.
+      if (version !== cambios.current) return;
+      setTienda(r.tienda);
+      if (JSON.stringify(r.pedidos) !== JSON.stringify(pedidos)) startTransition(() => setPedidos(r.pedidos));
+    } catch (e) {
+      alFallar(e);
+      setSinConexion(e instanceof ErrorDeApi && e.estado === 0);
+    }
+  };
+  // Fuera de horario y sin pedidos casi no se pregunta, para que la base de datos descanse.
+  useSondeo(consultar, hayMovimiento ? 5_000 : 30 * MINUTO, hayMovimiento ? 15_000 : null);
+
+  useTimbre(prefiere.timbre && despierto && llaman.length > 0, estado.abierto);
+  usePantallaEncendida(prefiere.pantalla && hayMovimiento);
+
+  useEffect(() => {
+    const tocar = () => {
+      despertarTimbre();
+      setDespierto(true);
+    };
+    window.addEventListener("pointerdown", tocar);
+    window.addEventListener("keydown", tocar);
+    return () => {
+      window.removeEventListener("pointerdown", tocar);
+      window.removeEventListener("keydown", tocar);
+    };
+  }, []);
+
+  // La suscripción a los avisos va ligada a la sesión: se vuelve a registrar cada vez que se abre el panel.
+  useEffect(() => {
+    if (prefiere.avisos && permiso() === "granted") registrarAvisos("panel/avisos", llave).catch(console.warn);
+  }, [prefiere.avisos, llave]);
+
+  useEffect(() => marcarPendientes(nuevos.length), [nuevos.length]);
+
+  useEffect(() => {
+    if (!nota) return;
+    const t = setTimeout(() => setNota(null), 8_000);
+    return () => clearTimeout(t);
+  }, [nota]);
+
+  const reemplazar = (p: PedidoPanel) => startTransition(() => setPedidos((l) => l.map((x) => (x.numero === p.numero ? p : x))));
+
+  const mover: Mover = async (p, accion, datos) => {
+    if (ocupados.includes(p.numero)) return;
+    setOcupados((l) => [...l, p.numero]);
+    cambios.current++;
+    try {
+      const r = await api<{ pedido: PedidoPanel }>(`panel/pedidos/${p.numero}`, "POST", { accion, desde: p.estado, ...datos });
+      reemplazar(r.pedido);
+      const texto = hecho[accion]?.(r.pedido);
+      setNota(texto ? { texto, deshacer: alHacer("regresar", r.pedido) ? r.pedido : undefined } : null);
+    } catch (e) {
+      const texto = alFallar(e);
+      if (e instanceof ErrorDeApi && e.datos.pedido) reemplazar(e.datos.pedido as PedidoPanel);
+      setNota({ texto });
+    }
+    cambios.current++;
+    setOcupados((l) => l.filter((n) => n !== p.numero));
+  };
+
+  const callar = () => setVistos((l) => [...l, ...llaman.map((p) => p.numero)]);
+
+  return (
+    <div className="panel" data-vista={vista}>
+      <header className="panel-cabeza">
+        <Logo forma="nombre" titulo="Il gusto della ragazza" className="panel-logo" />
+        <ModoDeLaTienda tienda={tienda} ahora={new Date(ahora)} alCambiar={setTienda} />
+        <nav aria-label="Panel">
+          {vistas.map(([id, nombre]) => (
+            <button key={id} type="button" aria-current={vista === id ? "page" : undefined} onClick={() => setVista(id)}>
+              {nombre}
+              {id === "pedidos" && nuevos.length > 0 && <span className="panel-cuenta">{nuevos.length}</span>}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      <div className="panel-franjas">
+        {sinConexion && (
+          <p className="franja" data-tono="mal" role="alert">
+            Sin conexión. Los pedidos nuevos no aparecen hasta que regrese el internet.
+          </p>
+        )}
+        {enPausa && (
+          <div className="franja" data-tono="ojo">
+            <p>Los pedidos en línea están en pausa {hastaCuando(tienda, new Date(ahora))}</p>
+            <button
+              type="button"
+              className="boton-texto"
+              onClick={() =>
+                api<{ tienda: Tienda }>("panel/ajustes", "PATCH", { modo: "horario" })
+                  .then((r) => setTienda(r.tienda))
+                  .catch((e) => setNota({ texto: alFallar(e) }))
+              }
+            >
+              Quitar la pausa
+            </button>
+          </div>
+        )}
+        {llaman.length > 0 && prefiere.timbre && (
+          <div className="franja" data-tono="llama">
+            <p>{!despierto ? "Toca la pantalla para que suene el timbre." : !llaman.some((p) => p.estado === "nuevo") ? "Un cliente canceló su pedido." : estado.abierto ? "Suena hasta que contestes." : "Llegó un pedido."}</p>
+            <button type="button" className="boton-texto" onClick={callar}>
+              Callar
+            </button>
+          </div>
+        )}
+        {!prefiere.avisos && soporte && soporte !== "no" && vista === "pedidos" && !visibles.length && <ActivarAvisos llave={llave} soporte={soporte} />}
+      </div>
+
+      <main>
+        {vista === "pedidos" &&
+          (visibles.length ? (
+            <div className="tablero">
+              {grupos.map((g) => {
+                const suyos = visibles.filter((p) => g.estados.includes(p.estado)).sort((a, b) => orden(a) - orden(b));
+                return (
+                  <section key={g.id} className="tablero-grupo" data-grupo={g.id} data-vacio={!suyos.length || undefined} aria-labelledby={`t-${g.id}`}>
+                    <h2 id={`t-${g.id}`}>
+                      {g.titulo} <span>{suyos.filter((p) => p.estado !== "cancelado").length || ""}</span>
+                    </h2>
+                    {suyos.length === 0 && <p>{g.vacio}</p>}
+                    {suyos.map((p) => (
+                      <ViewTransition key={p.numero} name={`comanda-${p.numero}`}>
+                        <div>
+                          <Comanda pedido={p} ahora={ahora} tienda={tienda} ocupado={ocupados.includes(p.numero)} mover={mover} cancelar={setCancelando} />
+                          {p.estado === "cancelado" && (
+                            <button type="button" className="boton-texto comanda-enterado" onClick={() => setVistos((l) => [...l, p.numero])}>
+                              Enterado
+                            </button>
+                          )}
+                        </div>
+                      </ViewTransition>
+                    ))}
+                  </section>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="panel-vacio">
+              <h2>{estado.abierto ? "Sin pedidos por ahora" : estado.texto}</h2>
+              <p>
+                {estado.abierto
+                  ? "Cuando entre uno va a sonar el timbre y aparecerá aquí. No hace falta actualizar la página."
+                  : "La página acepta pedidos para el siguiente día que abren. Si hoy van a atender, toca «Cambiar» y escoge «Abierto ahora»."}
+              </p>
+              <a className="boton-texto" href="/" target="_blank">
+                Hacer un pedido de prueba
+              </a>
+            </div>
+          ))}
+        {vista === "historial" && <Historial ahora={ahora} alRegresar={consultar} />}
+        {vista === "ajustes" && <Ajustes tienda={tienda} llave={llave} soporte={soporte} alCambiar={setTienda} />}
+      </main>
+
+      <div className="nota" role="status">
+        {nota && (
+          <div>
+            <p>{nota.texto}</p>
+            {nota.deshacer && (
+              <button
+                type="button"
+                className="boton-texto"
+                onClick={() => {
+                  setNota(null);
+                  mover(nota.deshacer!, "regresar");
+                }}
+              >
+                Deshacer
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {cancelando && <CancelarPedido pedido={cancelando} alCerrar={() => setCancelando(null)} alCancelar={(motivo) => mover(cancelando, "cancelar", { motivo })} />}
+      <span className="solo-lector" aria-live="assertive">
+        {nuevos.length ? `${nuevos.length} por contestar. El último, de ${nuevos.at(-1)!.nombre}.` : ""}
+      </span>
+    </div>
+  );
+}
+
+/** Primero lo que urge: lo que se prometió para antes o lo que lleva más tiempo esperando. */
+const orden = (p: PedidoPanel) => Date.parse(p.listaA ?? p.para ?? p.creadoEn);

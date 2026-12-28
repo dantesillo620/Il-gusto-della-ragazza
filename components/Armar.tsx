@@ -12,7 +12,8 @@ import {
   precioArmada,
   type Ingrediente,
 } from "@/lib/datos";
-import { cambiar, claveArmada, usePedido } from "@/lib/pedido";
+import { claveArmada } from "@/lib/carta";
+import { cambiar, usePedido } from "@/lib/pedido";
 import { IconoIngrediente, PizzaDibujada } from "./Pizza";
 
 export function Armar() {

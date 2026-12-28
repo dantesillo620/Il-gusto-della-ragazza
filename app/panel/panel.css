@@ -1,0 +1,1151 @@
+/* ---------- Panel de pedidos ----------
+   Se usa en la cocina, con prisa y a un brazo de distancia: letra grande, botones grandes y un color por estado. */
+
+body:has(.panel, .entrar) {
+  background: var(--noche);
+}
+
+.panel,
+.entrar {
+  --foco: var(--farol);
+  --apagado: #aab0d3;
+  min-height: 100dvh;
+  background: var(--noche);
+  color: var(--blanco);
+}
+
+.panel {
+  --lado: clamp(0.9rem, 2.2vw, 2rem);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(6rem + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  font-size: 1.1875rem;
+  line-height: 1.25;
+}
+
+.panel-cabeza {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.9rem var(--lado);
+  background: var(--noche);
+}
+
+.panel-logo {
+  flex: none;
+  width: 7.5rem;
+}
+
+.panel-cabeza nav {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.panel-cabeza nav button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.35rem 1.2rem 0.15rem;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  font-weight: 600;
+}
+
+.panel-cabeza nav [aria-current] {
+  background: var(--noche-3);
+}
+
+.panel-cuenta {
+  display: grid;
+  place-items: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  margin-top: -0.2rem;
+  padding: 0.18em 0.4em 0;
+  border-radius: 99px;
+  background: var(--coral);
+  color: var(--noche);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Cómo está la tienda */
+
+.modo {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.35rem 1.2rem 0.2rem 1rem;
+  border: 2px solid var(--noche-3);
+  border-radius: 99px;
+  background: none;
+  font-weight: 600;
+  line-height: 1.05;
+  text-align: start;
+}
+
+.modo-luz {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-top: -0.15rem;
+  border-radius: 50%;
+  background: #8b93bd;
+}
+
+.modo[data-modo="abierto"] .modo-luz {
+  background: #58c98b;
+}
+
+.modo[data-modo="pausa"] {
+  border-color: var(--farol);
+}
+
+.modo[data-modo="pausa"] .modo-luz {
+  background: var(--farol);
+}
+
+.modo-corto {
+  display: none;
+}
+
+.modo-cambiar {
+  color: var(--farol);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.modo-opcion {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.95rem 1.1rem 0.75rem;
+  border: 0;
+  border-radius: 1rem;
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--linea);
+  line-height: 1.2;
+  text-align: start;
+}
+
+.modo-opcion span {
+  color: var(--gris);
+  font-size: 1.0625rem;
+}
+
+.modo-opcion:is([aria-pressed="true"], [aria-current]) {
+  box-shadow: inset 0 0 0 4px var(--noche);
+}
+
+.modo-opcion > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.modo-opcion > div button {
+  min-height: 3rem;
+  padding: 0.35rem 1rem 0.15rem;
+  border: 0;
+  border-radius: 99px;
+  background: var(--noche);
+  color: var(--blanco);
+  font-weight: 600;
+}
+
+/* Franjas: lo que hay que saber antes de ver los pedidos */
+
+.panel-franjas {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0 var(--lado);
+}
+
+.franja {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding: 0.8rem 1.2rem 0.65rem;
+  border-radius: 1rem;
+  background: var(--noche-2);
+}
+
+.franja[data-tono="mal"],
+.franja[data-tono="llama"] {
+  background: var(--coral);
+  color: var(--noche);
+  font-weight: 600;
+}
+
+.franja[data-tono="ojo"] {
+  background: var(--farol);
+  color: var(--noche);
+  font-weight: 600;
+}
+
+.franja:not([data-tono]) {
+  color: #dfe2f1;
+}
+
+.franja button {
+  flex: none;
+}
+
+.franja .boton-texto {
+  padding-block: 0.6em 0.45em;
+}
+
+/* Tablero */
+
+.tablero {
+  display: grid;
+  grid-template-areas:
+    "nuevos cocina listos"
+    "despues cocina listos";
+  grid-template-rows: auto 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 1.25rem;
+  align-items: start;
+  padding: 1.1rem var(--lado) 0;
+}
+
+.tablero-grupo {
+  padding-bottom: 2rem;
+}
+
+.tablero-grupo[data-grupo="nuevos"] {
+  grid-area: nuevos;
+}
+.tablero-grupo[data-grupo="cocina"] {
+  grid-area: cocina;
+}
+.tablero-grupo[data-grupo="listos"] {
+  grid-area: listos;
+}
+.tablero-grupo[data-grupo="despues"] {
+  grid-area: despues;
+}
+
+.tablero-grupo h2 {
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.tablero-grupo h2 span {
+  color: var(--farol);
+}
+
+.tablero-grupo > p {
+  margin-top: 0.4rem;
+  color: var(--apagado);
+}
+
+.comanda {
+  overflow: clip;
+  margin-top: 0.8rem;
+  border-radius: 1rem;
+  background: var(--blanco);
+  color: var(--noche);
+  --foco: var(--coral-hondo);
+  --banda: var(--farol);
+}
+
+.comanda[data-estado="nuevo"] {
+  --banda: var(--coral);
+}
+.comanda[data-estado="aceptado"] {
+  --banda: #bdb7ff;
+}
+.comanda[data-estado="listo"] {
+  --banda: #58c98b;
+}
+.comanda[data-estado="en_camino"] {
+  --banda: #7cc4ff;
+}
+.comanda[data-estado="cancelado"] {
+  --banda: #c9cde3;
+}
+
+.comanda > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  padding: 1rem 1.1rem 0.75rem;
+  background: var(--banda);
+}
+
+.comanda h3 {
+  flex: 1 1 calc(100% - 5.5rem);
+  min-width: 0;
+  font-size: 1.75rem;
+  overflow-wrap: anywhere;
+}
+
+.comanda-numero {
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.comanda-tipo {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.comanda-tiempo {
+  display: grid;
+  justify-items: end;
+  align-content: start;
+  gap: 0.1rem;
+  line-height: 1.15;
+  text-align: end;
+}
+
+.comanda-tiempo strong {
+  font-weight: 700;
+}
+
+.comanda-tiempo[data-prisa] span {
+  padding: 0.28rem 0.6rem 0.1rem;
+  border-radius: 99px;
+  background: var(--noche);
+  color: var(--blanco);
+  font-weight: 600;
+}
+
+.comanda-cuerpo {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem 0.5rem;
+}
+
+.comanda-lista {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.comanda-lista li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 3.4rem;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.comanda-cuantas {
+  min-width: 1.05em;
+  padding-top: 0.12em;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.comanda-lista h4 {
+  font-size: 1.3rem;
+}
+
+.comanda-lista p {
+  margin-top: 0.2rem;
+  color: var(--gris);
+  font-size: 1.0625rem;
+  line-height: 1.2;
+}
+
+.comanda-resumen {
+  font-weight: 600;
+}
+
+.comanda-nota {
+  padding: 0.7rem 0.9rem 0.5rem;
+  border-radius: 0.7rem;
+  background: #ffe9c7;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.comanda-datos {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.55rem 1rem;
+}
+
+.comanda-datos dt {
+  color: var(--gris);
+}
+
+.comanda-datos dd {
+  overflow-wrap: anywhere;
+}
+
+.comanda-datos dd > :is(span, .comanda-mapa) {
+  display: block;
+  width: fit-content;
+  margin-top: 0.15rem;
+}
+
+.comanda-datos dd span {
+  color: var(--gris);
+}
+
+.comanda-datos strong {
+  font-size: 1.3rem;
+}
+
+.comanda-datos a {
+  padding-block: 0.35rem 0.15rem;
+  text-underline-offset: 0.2em;
+}
+
+.comanda summary {
+  padding: 0.4rem 0 0.25rem;
+  color: var(--gris);
+  cursor: pointer;
+}
+
+.comanda details[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+.comanda-minutos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr));
+  gap: 0.45rem;
+  padding: 0;
+  border: 0;
+}
+
+.comanda-minutos legend {
+  margin-bottom: 0.45rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.comanda-minutos label {
+  position: relative;
+}
+
+.comanda-minutos input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.comanda-minutos :is(label > span, button) {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.35rem 0.5rem 0.12rem;
+  border: 0;
+  border-radius: 0.8rem;
+  background: none;
+  box-shadow: inset 0 0 0 2px #b9bccb;
+  font-weight: 600;
+}
+
+.comanda-minutos input:checked + span {
+  background: var(--noche);
+  box-shadow: none;
+  color: var(--blanco);
+}
+
+.comanda-minutos input:focus-visible + span {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+
+.comanda > .comanda-minutos {
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0.4rem 1.1rem 0;
+}
+
+.comanda-aceptar {
+  display: grid;
+  gap: 0.9rem;
+  padding: 0.5rem 1.1rem 0;
+}
+
+.comanda-envio {
+  display: grid;
+  grid-template-columns: 1fr 7rem;
+  gap: 0 1rem;
+  align-items: center;
+}
+
+.comanda-envio label {
+  font-weight: 600;
+}
+
+.comanda-envio .campo-error {
+  grid-column: 1 / -1;
+}
+
+:is(.comanda-envio, .ajuste) input:not([type="radio"], [type="checkbox"]) {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0.9rem 0.25rem;
+  border: 2px solid #878b9f;
+  border-radius: 0.8rem;
+  background: var(--blanco);
+  color: var(--noche);
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.comanda-envio [aria-invalid="true"] {
+  border-color: var(--coral-hondo) !important;
+}
+
+.comanda .boton {
+  width: 100%;
+  min-height: 3.6rem;
+  font-size: 1.3rem;
+}
+
+.comanda:not([data-estado="nuevo"]) .boton {
+  background: var(--noche);
+  color: var(--blanco);
+}
+
+.comanda > footer {
+  padding: 0.6rem 1.1rem 0.4rem;
+}
+
+.comanda > footer > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1.5rem;
+}
+
+.comanda > footer .boton-texto {
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+
+.comanda [aria-disabled="true"] {
+  opacity: 0.65;
+}
+
+.comanda-enterado {
+  display: block;
+  margin-inline: auto;
+}
+
+@media (hover: hover) {
+  .comanda:not([data-estado="nuevo"]) .boton:hover {
+    background: var(--noche-3);
+  }
+}
+
+.panel-vacio {
+  max-width: 44rem;
+  padding: clamp(3rem, 14svh, 9rem) var(--lado) 0;
+}
+
+.panel-vacio h2 {
+  font-size: clamp(2.8rem, 7vw, 6rem);
+}
+
+.panel-vacio p {
+  max-width: 27em;
+  margin: 1.2rem 0 0.8rem;
+  color: #c9cde3;
+}
+
+/* Lo que se acaba de hacer, con su marcha atrás */
+
+.nota {
+  position: fixed;
+  z-index: 6;
+  right: 0;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  left: 0;
+  display: grid;
+  justify-items: center;
+  padding: 0 1rem;
+  pointer-events: none;
+}
+
+.nota > div {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  max-width: 100%;
+  padding: 0.6rem 1.4rem 0.45rem;
+  border-radius: 1.2rem;
+  background: var(--blanco);
+  color: var(--noche);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.5);
+  font-weight: 600;
+  pointer-events: auto;
+}
+
+.nota p {
+  padding-block: 0.5rem 0.4rem;
+}
+
+.nota .boton-texto {
+  flex: none;
+  padding-block: 0.6em 0.45em;
+  color: var(--coral-hondo);
+}
+
+/* Motivos para cancelar */
+
+.motivos {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.motivos label {
+  position: relative;
+}
+
+.motivos input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.motivos span {
+  display: block;
+  padding: 0.95rem 1rem 0.7rem;
+  border-radius: 0.8rem;
+  box-shadow: inset 0 0 0 2px var(--linea);
+  line-height: 1.15;
+}
+
+.motivos input:checked + span {
+  background: var(--noche);
+  box-shadow: none;
+  color: var(--blanco);
+  font-weight: 600;
+}
+
+.motivos input:focus-visible + span {
+  outline: 3px solid var(--coral-hondo);
+  outline-offset: 2px;
+}
+
+.aviso .campo {
+  margin-top: 0.4rem;
+}
+
+.aviso .boton:disabled {
+  background: #d3d5df;
+  color: #565a70;
+}
+
+/* ---------- Historial ---------- */
+
+.historial,
+.ajustes {
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: 1.5rem var(--lado) 0;
+}
+
+.historial > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.historial h2 {
+  font-size: clamp(2.2rem, 5vw, 3.6rem);
+}
+
+.historial-dias {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.historial-dias button {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--noche-2);
+}
+
+.historial-dias button:disabled {
+  opacity: 0.4;
+}
+
+.historial-dias input {
+  min-height: 3rem;
+  padding: 0.4rem 1rem 0.15rem;
+  border: 0;
+  border-radius: 99px;
+  background: var(--noche-2);
+  color: var(--blanco);
+  color-scheme: dark;
+}
+
+.historial-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+  margin: 2rem 0 1.5rem;
+}
+
+.historial-total strong {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: clamp(3.6rem, 12vw, 6rem);
+  letter-spacing: -0.04em;
+  line-height: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.historial-total :is(span, ul) {
+  color: #c9cde3;
+}
+
+.historial-nada {
+  padding: 1.5rem 0;
+  color: #c9cde3;
+}
+
+.historial-lista > li {
+  border-top: 1px solid var(--noche-3);
+}
+
+.historial-lista summary {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.9rem 0 0.7rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.historial-lista summary::-webkit-details-marker {
+  display: none;
+}
+
+.historial-hora,
+.historial-pesos {
+  font-variant-numeric: tabular-nums;
+}
+
+.historial-pesos {
+  min-width: 4rem;
+  font-weight: 600;
+  text-align: end;
+}
+
+summary:has([data-estado="cancelado"]) .historial-pesos {
+  color: var(--apagado);
+  text-decoration: line-through;
+}
+
+.historial-quien span {
+  display: block;
+  color: var(--apagado);
+}
+
+.historial-estado {
+  padding: 0.35rem 0.8rem 0.12rem;
+  border-radius: 99px;
+  background: var(--farol);
+  color: var(--noche);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.historial-estado[data-estado="cancelado"] {
+  background: var(--noche-3);
+  color: var(--blanco);
+}
+
+.historial-lista details > div {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 1.1rem;
+  border-radius: 1rem;
+  background: var(--blanco);
+  color: var(--noche);
+  --foco: var(--coral-hondo);
+}
+
+.historial-lista details > div > * {
+  width: 100%;
+}
+
+.historial-lista details > div > .boton-texto {
+  width: auto;
+}
+
+/* ---------- Ajustes ---------- */
+
+.ajustes {
+  display: grid;
+  gap: 3rem;
+}
+
+.ajustes h2 {
+  margin-bottom: 0.75rem;
+  font-size: clamp(2rem, 4.4vw, 3rem);
+}
+
+.ajuste {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  width: 100%;
+  padding: 1.05rem 0 0.85rem;
+  border: 0;
+  border-top: 1px solid var(--noche-3);
+  background: none;
+  text-align: start;
+}
+
+.ajuste strong {
+  display: block;
+  font-size: 1.3rem;
+  line-height: 1.1;
+}
+
+.ajuste strong + span {
+  display: block;
+  margin-top: 0.2rem;
+  color: #c9cde3;
+}
+
+fieldset.ajuste {
+  display: block;
+  position: relative;
+}
+
+fieldset.ajuste legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0.8rem;
+  padding: 0;
+}
+
+fieldset.ajuste .comanda-minutos {
+  clear: both;
+}
+
+.ajuste .ajuste-pagos {
+  grid-template-columns: repeat(auto-fit, minmax(8.2rem, 1fr));
+}
+
+.ajuste .comanda-minutos label > span {
+  box-shadow: inset 0 0 0 2px #6b75ad;
+}
+
+.ajuste .comanda-minutos input:checked + span {
+  background: var(--blanco);
+  color: var(--noche);
+}
+
+div.ajuste input {
+  flex: none;
+  width: 7rem !important;
+}
+
+.interruptor-riel {
+  flex: none;
+  width: 4rem;
+  height: 2.3rem;
+  padding: 0.25rem;
+  border-radius: 99px;
+  background: #6b75ad;
+  transition: background-color 160ms;
+}
+
+.interruptor-riel::before {
+  content: "";
+  display: block;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  background: var(--blanco);
+  transition: transform 200ms var(--salida);
+}
+
+.interruptor[aria-checked="true"] .interruptor-riel {
+  background: #58c98b;
+}
+
+.interruptor[aria-checked="true"] .interruptor-riel::before {
+  transform: translateX(1.7rem);
+}
+
+.ajustes-guardado,
+.ajustes .falla {
+  min-height: 1.4em;
+  margin-top: 0.6rem;
+  color: #8fe0b3;
+  font-weight: 600;
+}
+
+.panel .falla:not(.aviso *),
+.entrar .falla {
+  color: #ff9a94;
+}
+
+.ajustes-texto {
+  max-width: 34em;
+  color: #c9cde3;
+}
+
+.ajustes-pruebas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.75rem;
+}
+
+.ajustes-pruebas .boton-texto {
+  font-size: 1.125rem;
+}
+
+.ajustes-clave {
+  max-width: 26rem;
+  padding-bottom: 0.5rem;
+}
+
+.ajustes-clave .ajustes-pruebas {
+  margin-top: 1.2rem;
+}
+
+.equipos {
+  margin: 1rem 0;
+}
+
+.equipos li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding: 0.75rem 0 0.55rem;
+  border-top: 1px solid var(--noche-3);
+}
+
+.equipos span {
+  color: #c9cde3;
+}
+
+/* ---------- Entrada ---------- */
+
+.entrar {
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  grid-template-columns: minmax(0, 27rem);
+  padding: calc(1.5rem + env(safe-area-inset-top)) var(--margen) 3rem;
+}
+
+.entrar > svg {
+  width: 9rem;
+  margin-bottom: 2.5rem;
+}
+
+.entrar h1 {
+  font-size: clamp(2.8rem, 8vw, 4.4rem);
+}
+
+.entrar > p {
+  margin-top: 1.1rem;
+  color: #c9cde3;
+}
+
+.entrar > .boton {
+  justify-self: start;
+  margin-top: 1.5rem;
+}
+
+.clave {
+  position: relative;
+}
+
+.clave input {
+  padding-right: 6rem;
+}
+
+.clave button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  padding: 0.25rem 1.1rem 0;
+  border: 0;
+  background: none;
+  color: var(--noche);
+  font-weight: 600;
+  --foco: var(--coral-hondo);
+}
+
+.entrar form .boton {
+  width: 100%;
+  margin-top: 1.2rem;
+}
+
+/* ---------- Teléfono ---------- */
+
+@media (max-width: 900px) {
+  .panel-cabeza {
+    gap: 0.9rem;
+    padding-block: 0.6rem;
+  }
+  .panel-logo {
+    width: 5.2rem;
+  }
+  .modo {
+    flex: 1;
+    padding-right: 1rem;
+  }
+  .modo-corto {
+    display: block;
+  }
+  .modo-largo {
+    display: none;
+  }
+  .modo-cambiar {
+    margin-left: auto;
+  }
+  .panel-cabeza nav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    padding: 0.4rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom));
+    background: var(--noche-2);
+  }
+  .panel-cabeza nav button {
+    justify-content: center;
+    padding-inline: 0.5rem;
+  }
+  .franja:not([data-tono="llama"]) {
+    flex-direction: column;
+    align-items: start;
+  }
+  .tablero {
+    display: block;
+    padding-top: 1rem;
+  }
+  .tablero-grupo[data-vacio] {
+    display: none;
+  }
+  .nota {
+    bottom: calc(4.8rem + env(safe-area-inset-bottom));
+  }
+  .aviso {
+    width: 100vw;
+    max-width: none;
+    margin: auto 0 0;
+    border-radius: 1.5rem 1.5rem 0 0;
+  }
+  .aviso > * {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
+  .historial-lista summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 1rem;
+  }
+  .historial-hora {
+    grid-row: 2;
+    color: #c9cde3;
+  }
+  .historial-estado {
+    grid-row: 2;
+    justify-self: end;
+  }
+  .historial-pesos {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* ---------- Movimiento: la comanda viaja de una columna a otra ---------- */
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(*) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Lo que está fijo en la pantalla se queda quieto y por encima de las comandas que viajan. */
+.panel-cabeza {
+  view-transition-name: panel-cabeza;
+}
+
+.panel-cabeza nav {
+  view-transition-name: panel-nav;
+}
+
+.nota {
+  view-transition-name: panel-nota;
+}
+
+::view-transition-group(panel-cabeza),
+::view-transition-group(panel-nav),
+::view-transition-group(panel-nota) {
+  z-index: 1;
+  animation: none;
+}
+
+::view-transition-old(panel-cabeza),
+::view-transition-old(panel-nav),
+::view-transition-old(panel-nota) {
+  display: none;
+}
+
+::view-transition-new(panel-cabeza),
+::view-transition-new(panel-nav),
+::view-transition-new(panel-nota) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

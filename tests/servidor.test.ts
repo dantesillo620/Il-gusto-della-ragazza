@@ -1,0 +1,324 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createDecipheriv, createECDH, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { after, before, beforeEach, describe, it } from "node:test";
+import { avisarCliente, avisarPanel, llavePublica, suscribirCliente, suscribirPanel, suscripcionValida } from "@/lib/servidor/avisos";
+import { ejecutar, fila, filas } from "@/lib/servidor/bd";
+import { intentosDe, anotarIntento } from "@/lib/servidor/limites";
+import { avisoDePedido, avisoParaCliente, cambiarHora, cancelarComoCliente, crearPedido, moverPedido, pedidoDelCliente, pedidosDelDia, pedidosEnCurso, pedidosSinAtender, ponerAlDia } from "@/lib/servidor/pedidos";
+import { cifrarClave, claveCorrecta, claveGuardada, enlaceVigente, equipos, estrenarClave, huella } from "@/lib/servidor/sesion";
+import { revisar, type Solicitud } from "@/lib/solicitud";
+import { tiendaApagada, type Tienda } from "@/lib/tienda";
+
+const jueves = new Date("2026-12-31T19:07:00-06:00");
+const tienda: Tienda = { ...tiendaApagada, lista: true, envio: 40 };
+
+function solicitud(cambios: Partial<Solicitud> = {}) {
+  const { pedido, errores } = revisar(
+    {
+      intento: randomUUID(),
+      renglones: [{ clave: "casa:ragazza", cantidad: 2 }],
+      subtotal: 560,
+      entrega: "llevar",
+      para: null,
+      nombre: "Ana",
+      telefono: "3431112233",
+      direccion: "Hidalgo 12",
+      referencias: "",
+      ubicacion: null,
+      pago: "efectivo",
+      pagaCon: null,
+      nota: "",
+      ...cambios,
+    },
+    tienda,
+    jueves,
+  );
+  assert.deepEqual(errores, undefined);
+  return pedido!;
+}
+const crear = async (cambios?: Partial<Solicitud>) => (await crearPedido(solicitud(cambios), tienda)).pedido;
+const falla = (estado: number) => (e: unknown) => (e as { estado?: number }).estado === estado;
+
+before(async () => {
+  await ejecutar("drop schema public cascade");
+  await ejecutar("create schema public");
+  execFileSync(process.execPath, ["scripts/migrar.mjs"], { env: process.env });
+});
+beforeEach(() => ejecutar("truncate pedidos, avisos, sesiones, enlaces, intentos restart identity cascade"));
+after(() => (globalThis as { ragazzaBD?: { end(): Promise<void> } }).ragazzaBD?.end());
+
+describe("pedidos", () => {
+  it("guarda el pedido con los precios del momento y un código que no se adivina", async () => {
+    const p = await crear();
+    assert.equal(p.numero, 101);
+    assert.equal(p.subtotal, 560);
+    assert.equal(p.envio, 0);
+    assert.match(p.codigo, /^[\w-]{22}$/);
+    assert.equal(p.renglones[0].nombre, "Ragazza");
+  });
+
+  it("reintentar no lo duplica, ni siquiera al mismo tiempo", async () => {
+    const s = solicitud();
+    const todos = await Promise.all(Array.from({ length: 5 }, () => crearPedido(s, tienda)));
+    assert.equal(new Set(todos.map((r) => r.pedido.codigo)).size, 1);
+    assert.equal(todos.filter((r) => r.nuevo).length, 1);
+    assert.equal((await fila<{ n: number }>("select count(*) as n from pedidos"))!.n, 1);
+  });
+
+  it("al cliente no le regresa teléfono, ubicación ni referencias", async () => {
+    const p = await crear({ entrega: "domicilio", ubicacion: { lat: 19.9, lng: -103.7 }, referencias: "Portón verde" });
+    const visto = JSON.stringify(await pedidoDelCliente(p.codigo));
+    for (const privado of ["3431112233", "19.9", "Portón"]) assert.ok(!visto.includes(privado), privado);
+    assert.equal(await pedidoDelCliente("x' or '1'='1"), null);
+  });
+
+  it("recorre un pedido a domicilio y calcula hora y total", async () => {
+    const p = await crear({ entrega: "domicilio" });
+    assert.equal(p.envio, 40);
+    await assert.rejects(moverPedido(p.numero, "aceptar", { minutos: 45 }, jueves), falla(400));
+    const a = await moverPedido(p.numero, "aceptar", { desde: "nuevo", minutos: 45, envio: 60 }, jueves);
+    assert.equal(a.estado, "preparando");
+    assert.equal(a.envio, 60);
+    assert.equal(a.listaA, new Date("2026-12-31T19:55:00-06:00").toISOString());
+    assert.equal((await cambiarHora(p.numero, 60, jueves)).listaA, new Date("2026-12-31T20:10:00-06:00").toISOString());
+    await moverPedido(p.numero, "lista", {}, jueves);
+    const camino = await moverPedido(p.numero, "salio", {}, jueves);
+    assert.ok(camino.enCaminoEn);
+    assert.equal((await moverPedido(p.numero, "regresar", {}, jueves)).enCaminoEn, null);
+    await moverPedido(p.numero, "salio", {}, jueves);
+    const fin = await moverPedido(p.numero, "entregar", {}, jueves);
+    assert.equal(fin.estado, "entregado");
+    assert.ok(fin.terminadoEn);
+  });
+
+  it("si dos equipos tocan el mismo pedido, solo gana uno", async () => {
+    const p = await crear();
+    const r = await Promise.allSettled([
+      moverPedido(p.numero, "aceptar", { desde: "nuevo", minutos: 30 }, jueves),
+      moverPedido(p.numero, "cancelar", { desde: "nuevo", motivo: "Ya vamos a cerrar" }, jueves),
+    ]);
+    assert.equal(r.filter((x) => x.status === "fulfilled").length, 1);
+    assert.ok(r.some((x) => x.status === "rejected" && falla(409)(x.reason)));
+  });
+
+  it("cancelar exige un motivo", async () => {
+    const p = await crear();
+    await assert.rejects(moverPedido(p.numero, "cancelar", { motivo: "  " }, jueves), falla(400));
+    assert.equal((await moverPedido(p.numero, "cancelar", { motivo: "Ya vamos a cerrar" }, jueves)).canceladoPor, "negocio");
+  });
+
+  it("el cliente cancela mientras no lo preparen", async () => {
+    const uno = await crear();
+    assert.equal((await cancelarComoCliente(uno.codigo)).pedido.estado, "cancelado");
+    await assert.rejects(moverPedido(uno.numero, "aceptar", { minutos: 30 }, jueves), falla(409));
+    const dos = await crear();
+    await moverPedido(dos.numero, "aceptar", { minutos: 30 }, jueves);
+    await assert.rejects(cancelarComoCliente(dos.codigo), falla(409));
+  });
+
+  it("uno para más tarde se acepta sin escoger minutos", async () => {
+    const para = new Date("2026-12-31T20:30:00-06:00").toISOString();
+    const p = await crear({ para });
+    const a = await moverPedido(p.numero, "aceptar", {}, jueves);
+    assert.equal(a.estado, "aceptado");
+    assert.equal(a.listaA, para);
+  });
+
+  it("cuenta los que un teléfono tiene sin atender", async () => {
+    await crear();
+    const p = await crear();
+    await moverPedido(p.numero, "aceptar", { minutos: 30 }, jueves);
+    assert.equal(await pedidosSinAtender("3431112233"), 1);
+  });
+
+  it("cada pedido cuenta en el día de Tapalpa para el que era", async () => {
+    const p = await crear();
+    await ejecutar("update pedidos set creado_en = '2026-12-31T23:30:00-06:00' where id = $1", [p.numero]);
+    assert.equal((await pedidosDelDia("2026-12-31")).length, 1);
+    assert.equal((await pedidosDelDia("2027-01-01")).length, 0);
+    await assert.rejects(pedidosDelDia("2026-13-45"), falla(400));
+    await assert.rejects(pedidosDelDia("2026-02-31"), falla(400));
+  });
+
+  it("cierra lo olvidado y borra datos personales a los 90 días", async () => {
+    const [nuevo, aceptado, futuro, viejo] = [await crear(), await crear(), await crear(), await crear()];
+    await moverPedido(aceptado.numero, "aceptar", { minutos: 30 }, jueves);
+    await ejecutar("update pedidos set creado_en = now() - interval '7 hours', actualizado_en = now() - interval '7 hours', lista_a = null");
+    await ejecutar("update pedidos set para = now() + interval '1 day' where id = $1", [futuro.numero]);
+    await ejecutar("update pedidos set creado_en = now() - interval '91 days' where id = $1", [viejo.numero]);
+    await ponerAlDia(Date.now());
+    const quedo = Object.fromEntries((await filas<{ id: number; estado: string; telefono: string | null }>("select id, estado, telefono from pedidos")).map((f) => [f.id, f]));
+    assert.equal(quedo[nuevo.numero].estado, "cancelado");
+    assert.equal(quedo[aceptado.numero].estado, "entregado");
+    assert.equal(quedo[futuro.numero].estado, "nuevo");
+    assert.equal(quedo[viejo.numero].telefono, null);
+    assert.ok(quedo[nuevo.numero].telefono);
+    assert.ok((await pedidosEnCurso()).some((p) => p.numero === futuro.numero));
+  });
+});
+
+describe("acceso al panel", () => {
+  it("cifra la contraseña y la reconoce", async () => {
+    const guardada = await cifrarClave("tres palabras juntas");
+    assert.ok(!guardada.includes("palabras"));
+    assert.equal(await claveCorrecta("tres palabras juntas", guardada), true);
+    assert.equal(await claveCorrecta("tres palabras", guardada), false);
+    assert.equal(await claveCorrecta("", null), false);
+  });
+
+  it("el enlace sirve una vez, no vencido, y cierra las sesiones anteriores", async () => {
+    const guardar = (token: string, vence: string) => ejecutar(`insert into enlaces (huella, vence_en) values ($1, now() + interval '${vence}')`, [huella(token)]);
+    await guardar("bueno", "1 day");
+    await guardar("vencido", "-1 minute");
+    await ejecutar("insert into sesiones (huella, equipo, vence_en) values ('vieja', 'x', now() + interval '1 day')");
+    assert.equal(await estrenarClave("vencido", "tres palabras juntas"), false);
+    assert.equal(await estrenarClave("inventado", "tres palabras juntas"), false);
+    assert.equal(await claveGuardada(), null);
+    const usos = await Promise.all([estrenarClave("bueno", "tres palabras juntas"), estrenarClave("bueno", "otra cosa distinta")]);
+    assert.deepEqual(usos.sort(), [false, true]);
+    assert.equal(await enlaceVigente("bueno"), false);
+    assert.equal((await filas("select 1 from sesiones")).length, 0);
+    await ejecutar("update ajustes set clave = null");
+  });
+
+  it("cuenta los intentos sin guardar quién fue", async () => {
+    await anotarIntento("entrar", "203.0.113.9");
+    await anotarIntento("entrar", "203.0.113.9");
+    assert.equal(await intentosDe("entrar", "203.0.113.9", 60), 2);
+    assert.equal(await intentosDe("entrar", "203.0.113.8", 60), 0);
+    assert.ok(!JSON.stringify(await filas("select * from intentos")).includes("203.0.113"));
+  });
+
+  it("un pedido aceptado deja de contar contra los demás que usan la misma conexión", async () => {
+    const [uno, dos] = [await crear(), await crear()];
+    for (const p of [uno, dos]) await anotarIntento("pedido", "203.0.113.9", p.numero);
+    await moverPedido(uno.numero, "aceptar", { minutos: 30 }, new Date());
+    assert.equal(await intentosDe("pedido", "203.0.113.9", 60), 1);
+    await moverPedido(dos.numero, "cancelar", { motivo: "Es una broma" }, new Date());
+    assert.equal(await intentosDe("pedido", "203.0.113.9", 60), 1);
+  });
+});
+
+describe("avisos", () => {
+  const navegador = () => {
+    const llave = createECDH("prime256v1");
+    const p256dh = llave.generateKeys("base64url");
+    const auth = randomBytes(16).toString("base64url");
+    return { llave, auth, suscripcion: { endpoint: `https://fcm.googleapis.com/fcm/send/${randomUUID()}`, keys: { p256dh, auth } } };
+  };
+
+  /** Descifra como lo haría el navegador (RFC 8291). */
+  function descifrar(cuerpo: Buffer, { llave, auth }: ReturnType<typeof navegador>) {
+    const hkdf = (sal: Buffer, ikm: Buffer, info: Buffer, largo: number) => {
+      const prk = createHmac("sha256", sal).update(ikm).digest();
+      return createHmac("sha256", prk).update(Buffer.concat([info, Buffer.from([1])])).digest().subarray(0, largo);
+    };
+    const sal = cuerpo.subarray(0, 16);
+    const suya = cuerpo.subarray(21, 21 + cuerpo[20]);
+    const cifrado = cuerpo.subarray(21 + cuerpo[20]);
+    const ikm = hkdf(Buffer.from(auth, "base64url"), llave.computeSecret(suya), Buffer.concat([Buffer.from("WebPush: info\0"), llave.getPublicKey(), suya]), 32);
+    const d = createDecipheriv("aes-128-gcm", hkdf(sal, ikm, Buffer.from("Content-Encoding: aes128gcm\0"), 16), hkdf(sal, ikm, Buffer.from("Content-Encoding: nonce\0"), 12));
+    d.setAuthTag(cifrado.subarray(-16));
+    const claro = Buffer.concat([d.update(cifrado.subarray(0, -16)), d.final()]);
+    return JSON.parse(claro.subarray(0, claro.lastIndexOf(2)).toString());
+  }
+
+  const conFetch = async (estado: number, hacer: () => Promise<unknown>) => {
+    const original = globalThis.fetch;
+    const enviados: { url: string; cuerpo: Buffer; cabeceras: Record<string, string> }[] = [];
+    globalThis.fetch = (async (url: string, o: RequestInit) => {
+      enviados.push({ url, cuerpo: Buffer.from(o.body as Uint8Array), cabeceras: o.headers as Record<string, string> });
+      return new Response(null, { status: estado });
+    }) as typeof fetch;
+    try {
+      await hacer();
+    } finally {
+      globalThis.fetch = original;
+    }
+    return enviados;
+  };
+  const aviso = { titulo: "Pedido nuevo de $560, a domicilio", texto: "Ana: 2 Ragazza.", url: "/panel", etiqueta: "pedido-101" };
+  const sesion = async (id: string) => {
+    await ejecutar("insert into sesiones (huella, equipo, vence_en) values ($1, 'iPhone', now() + interval '1 day')", [id]);
+    return id;
+  };
+
+  it("dice para qué día es y no repite el punto de «p.m.»", async () => {
+    const lunes = new Date("2026-12-28T10:00:00-06:00");
+    const p = await crear({ para: "2026-12-31T20:00:00-06:00" });
+    assert.equal(avisoDePedido(p, 0, lunes).texto, "Ana: 2 Ragazza, para el jueves 31 de diciembre a las 8 p.m.");
+    assert.equal(avisoDePedido(p, 2, jueves).texto, "Hizo su pedido hace 2 minutos: $560, para llevar, para las 8 p.m.");
+    const aceptado = await moverPedido(p.numero, "aceptar", {}, lunes);
+    assert.equal(avisoParaCliente(aceptado, "aceptar", lunes)!.texto, "Estará listo el jueves 31 de diciembre a las 8 p.m. Son $560.");
+    assert.equal(avisoParaCliente(aceptado, "aceptar", jueves)!.texto, "Estará listo a las 8 p.m. Son $560.");
+    assert.equal(avisoParaCliente(aceptado, "hora", jueves)!.texto, "Ahora estará listo a las 8 p.m.");
+    assert.equal(avisoDePedido(await crear()).texto, "Ana: 2 Ragazza.");
+  });
+
+  it("solo acepta los servicios de los navegadores", () => {
+    const { suscripcion } = navegador();
+    assert.ok(suscripcionValida(suscripcion));
+    for (const endpoint of ["https://web.push.apple.com/abc", "https://updates.push.services.mozilla.com/wpush/v2/x", "https://wns2-by3p.notify.windows.com/w/?token=x"]) assert.ok(suscripcionValida({ ...suscripcion, endpoint }), endpoint);
+    for (const endpoint of ["http://fcm.googleapis.com/x", "https://localhost/x", "https://169.254.169.254/latest", "https://fcm.googleapis.com.malo.com/x", "https://malo.com/fcm.googleapis.com", "https://fcm.googleapis.com:8443/x", "https://xpush.apple.com/x", "x", null])
+      assert.throws(() => suscripcionValida({ ...suscripcion, endpoint }), falla(400), String(endpoint));
+    assert.throws(() => suscripcionValida({ ...suscripcion, keys: { p256dh: "corta", auth: "corta" } }), falla(400));
+  });
+
+  it("llega cifrado, firmado y legible a cada equipo del panel", async () => {
+    const [uno, dos] = [navegador(), navegador()];
+    await suscribirPanel(await sesion("a"), uno.suscripcion);
+    await suscribirPanel(await sesion("b"), dos.suscripcion);
+    const enviados = await conFetch(201, () => avisarPanel(aviso));
+    assert.equal(enviados.length, 2);
+    const deUno = enviados.find((e) => e.url === uno.suscripcion.endpoint)!;
+    assert.deepEqual(descifrar(deUno.cuerpo, uno), aviso);
+    assert.ok(!deUno.cuerpo.includes("Ragazza"));
+    assert.match(deUno.cabeceras.Authorization, new RegExp(`^vapid t=.+, k=${await llavePublica()}$`));
+    assert.equal(deUno.cabeceras.Urgency, "high");
+  });
+
+  it("la llave se crea una sola vez", async () => {
+    assert.equal(new Set(await Promise.all([llavePublica(), llavePublica(), llavePublica()])).size, 1);
+  });
+
+  it("deja de escribirle a un navegador dado de baja, pero no por una falla pasajera", async () => {
+    await suscribirPanel(await sesion("a"), navegador().suscripcion);
+    await conFetch(500, () => avisarPanel(aviso));
+    assert.equal((await conFetch(410, () => avisarPanel(aviso))).length, 1);
+    assert.equal((await conFetch(201, () => avisarPanel(aviso))).length, 0);
+    assert.equal((await equipos("a"))[0].avisos, false);
+  });
+
+  it("no acepta otra vez una dirección dada de baja: el navegador tiene que pedir una nueva", async () => {
+    const [vieja, nueva] = [navegador(), navegador()];
+    const p = await crear();
+    await suscribirPanel(await sesion("a"), vieja.suscripcion);
+    await suscribirCliente(p.numero, vieja.suscripcion);
+    await conFetch(410, () => avisarPanel(aviso));
+    await assert.rejects(suscribirPanel("a", vieja.suscripcion), falla(410));
+    await assert.rejects(suscribirCliente(p.numero, vieja.suscripcion), falla(410));
+    await suscribirPanel("a", nueva.suscripcion);
+    const enviados = await conFetch(201, () => avisarPanel(aviso));
+    assert.deepEqual(enviados.map((e) => e.url), [nueva.suscripcion.endpoint]);
+  });
+
+  it("el mismo navegador puede ser panel y cliente, y cada quien recibe lo suyo", async () => {
+    const { suscripcion } = navegador();
+    const p = await crear();
+    const otro = await crear();
+    await suscribirPanel(await sesion("a"), suscripcion);
+    await suscribirPanel("a", suscripcion);
+    await suscribirCliente(p.numero, suscripcion);
+    await suscribirCliente(p.numero, suscripcion);
+    assert.equal((await conFetch(201, () => avisarPanel(aviso))).length, 1);
+    assert.equal((await conFetch(201, () => avisarCliente(p.numero, aviso))).length, 1);
+    assert.equal((await conFetch(201, () => avisarCliente(otro.numero, aviso))).length, 0);
+  });
+
+  it("al cerrar la sesión deja de avisar", async () => {
+    await suscribirPanel(await sesion("a"), navegador().suscripcion);
+    await ejecutar("delete from sesiones where huella = 'a'");
+    assert.equal((await conFetch(201, () => avisarPanel(aviso))).length, 0);
+  });
+});

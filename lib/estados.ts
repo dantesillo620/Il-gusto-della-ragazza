@@ -1,0 +1,101 @@
+import type { Entrega, Renglon } from "./carta";
+import type { Pago } from "./datos";
+
+/**
+ * El recorrido de un pedido:
+ *
+ *   nuevo → preparando → listo → entregado
+ *   nuevo → aceptado → preparando …          si lo pidieron para más tarde
+ *   listo → en_camino → entregado            si es a domicilio
+ *
+ * Se puede cancelar en cualquier punto antes de entregarlo.
+ */
+export type EstadoPedido = "nuevo" | "aceptado" | "preparando" | "listo" | "en_camino" | "entregado" | "cancelado";
+
+export type Accion = "aceptar" | "empezar" | "lista" | "salio" | "entregar" | "cancelar" | "regresar";
+
+export const terminado = (e: EstadoPedido) => e === "entregado" || e === "cancelado";
+
+type Datos = { estado: EstadoPedido; entrega: Entrega; para: string | Date | null };
+
+/** A qué estado lleva una acción, o null si no aplica en este momento. */
+export function alHacer(accion: Accion, { estado, entrega, para }: Datos): EstadoPedido | null {
+  const domicilio = entrega === "domicilio";
+  switch (accion) {
+    case "aceptar":
+      return estado === "nuevo" ? (para ? "aceptado" : "preparando") : null;
+    case "empezar":
+      return estado === "aceptado" ? "preparando" : null;
+    case "lista":
+      return estado === "preparando" ? "listo" : null;
+    case "salio":
+      return estado === "listo" && domicilio ? "en_camino" : null;
+    case "entregar":
+      return estado === "en_camino" || estado === "listo" ? "entregado" : null;
+    case "cancelar":
+      return terminado(estado) ? null : "cancelado";
+    case "regresar":
+      if (estado === "preparando" && para) return "aceptado";
+      if (estado === "listo") return "preparando";
+      if (estado === "en_camino") return "listo";
+      if (estado === "entregado") return domicilio ? "en_camino" : "listo";
+      return null;
+  }
+}
+
+/** El cliente puede arrepentirse mientras la cocina no haya empezado. */
+export const clientePuedeCancelar = (e: EstadoPedido) => e === "nuevo" || e === "aceptado";
+
+export const nombreDeEstado: Record<EstadoPedido, string> = {
+  nuevo: "Nuevo",
+  aceptado: "Para más tarde",
+  preparando: "En preparación",
+  listo: "Listo",
+  en_camino: "En camino",
+  entregado: "Entregado",
+  cancelado: "Cancelado",
+};
+
+/** Lo que el cliente ve de su pedido. */
+export type PedidoCliente = {
+  numero: number;
+  codigo: string;
+  estado: EstadoPedido;
+  entrega: Entrega;
+  nombre: string;
+  direccion: string | null;
+  renglones: Renglon[];
+  nota: string | null;
+  subtotal: number;
+  envio: number | null;
+  pago: Pago;
+  pagaCon: number | null;
+  para: string | null;
+  listaA: string | null;
+  motivo: string | null;
+  canceladoPor: "negocio" | "cliente" | "sistema" | null;
+  creadoEn: string;
+  aceptadoEn: string | null;
+  listoEn: string | null;
+  enCaminoEn: string | null;
+  terminadoEn: string | null;
+};
+
+/** Lo que ve la pizzería: además, cómo contactar al cliente y cómo llegar. */
+export type PedidoPanel = PedidoCliente & {
+  telefono: string | null;
+  referencias: string | null;
+  ubicacion: { lat: number; lng: number } | null;
+  actualizadoEn: string;
+};
+
+export const totalConEnvio = (p: Pick<PedidoCliente, "subtotal" | "envio">) => p.subtotal + (p.envio ?? 0);
+
+/** Motivos para cancelar. El cliente lee el texto tal cual. */
+export const motivos = {
+  demanda: "Tenemos muchos pedidos y no alcanzamos a prepararlo",
+  zona: "No llegamos a esa dirección",
+  ingrediente: "Se nos acabó un ingrediente",
+  cierre: "Ya vamos a cerrar",
+  cliente: "Nos pediste cancelarlo",
+} as const;

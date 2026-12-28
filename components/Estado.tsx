@@ -1,18 +1,14 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { estadoEn, type Estado } from "@/lib/horario";
-
-const suscribir = (f: () => void) => {
-  const t = setInterval(f, 20_000);
-  return () => clearInterval(t);
-};
-const minuto = () => Math.floor(Date.now() / 60_000);
+import { useAhora } from "@/lib/ahora";
+import { estadoEn, MINUTO, type Estado } from "@/lib/horario";
+import { useTienda } from "./Tienda";
 
 /** null mientras se genera la página en el servidor: la hora solo la sabe el navegador. */
 export function useEstado(): Estado | null {
-  const m = useSyncExternalStore(suscribir, minuto, () => 0);
-  return m ? estadoEn(new Date(m * 60_000)) : null;
+  const { tienda } = useTienda();
+  const ahora = useAhora(MINUTO);
+  return ahora ? estadoEn(tienda, new Date(ahora)) : null;
 }
 
 export function EstadoAbierto() {

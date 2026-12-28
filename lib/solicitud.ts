@@ -1,0 +1,139 @@
+import { articulo, entregas, maxPorRenglon, piezasDe, totalDe, type Entrega, type Renglon } from "./carta";
+import { enLinea, formasDePago, type Pago } from "./datos";
+import { disponibilidad, horaValida, type Tienda } from "./tienda";
+
+/** Lo que manda la página al pedir. Se revisa igual en el navegador, para ayudar, y en el servidor, para estar seguros. */
+export type Solicitud = {
+  intento: string;
+  renglones: { clave: string; cantidad: number }[];
+  /** Total que vio el cliente: si los precios cambiaron mientras pedía, se le avisa antes de cobrarle otra cosa. */
+  subtotal: number;
+  entrega: Entrega;
+  para: string | null;
+  nombre: string;
+  telefono: string;
+  direccion: string;
+  referencias: string;
+  ubicacion: { lat: number; lng: number } | null;
+  pago: Pago;
+  pagaCon: number | null;
+  nota: string;
+};
+
+export type Campo = "nombre" | "telefono" | "direccion" | "para" | "entrega" | "pago" | "pagaCon" | "pedido";
+export type Errores = Partial<Record<Campo, string>>;
+
+export type PedidoRevisado = Omit<Solicitud, "renglones" | "para" | "direccion" | "referencias" | "nota"> & {
+  renglones: Renglon[];
+  para: Date | null;
+  direccion: string | null;
+  referencias: string | null;
+  nota: string | null;
+};
+
+/** Diez dígitos en México; con + al inicio se acepta un número de otro país. null si no parece teléfono. */
+export function telefonoLimpio(texto: string): string | null {
+  const digitos = texto.replace(/\D/g, "");
+  if (digitos.length === 10) return digitos;
+  if (/^52\d{10}$/.test(digitos)) return digitos.slice(2);
+  if (/^521\d{10}$/.test(digitos)) return digitos.slice(3);
+  if (texto.trim().startsWith("+") && digitos.length >= 8 && digitos.length <= 15) return `+${digitos}`;
+  return null;
+}
+
+/** "343 688 0161" */
+export const telefonoLegible = (t: string) => (/^\d{10}$/.test(t) ? `${t.slice(0, 3)} ${t.slice(3, 6)} ${t.slice(6)}` : t);
+
+const texto = (v: unknown, max: number) =>
+  typeof v === "string"
+    ? v
+        .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, max)
+    : "";
+
+const numeroEntre = (v: unknown, min: number, max: number) => (typeof v === "number" && v >= min && v <= max ? v : null);
+
+export const esIntento = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+
+export function revisar(
+  entrada: unknown,
+  tienda: Tienda,
+  ahora: Date,
+): { pedido: PedidoRevisado; errores?: undefined } | { errores: Errores; pedido?: undefined } {
+  const s = (typeof entrada === "object" && entrada ? entrada : {}) as Record<string, unknown>;
+  const errores: Errores = {};
+
+  const pedidos = Array.isArray(s.renglones) ? s.renglones.slice(0, 60) : [];
+  const renglones: Renglon[] = [];
+  for (const r of pedidos as { clave?: unknown; cantidad?: unknown }[]) {
+    const base = typeof r?.clave === "string" ? articulo(r.clave) : null;
+    const cantidad = Number(r?.cantidad);
+    if (!base || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > maxPorRenglon) {
+      errores.pedido = "Algo de tu pedido ya no está en el menú. Actualiza la página para verlo como está hoy.";
+      break;
+    }
+    renglones.push({ ...base, cantidad });
+  }
+  if (!errores.pedido) {
+    if (!renglones.length) errores.pedido = "Tu pedido está vacío.";
+    else if (piezasDe(renglones) > enLinea.maxPiezas) errores.pedido = "Es un pedido muy grande. Llámanos para ponernos de acuerdo.";
+    else if (totalDe(renglones) !== s.subtotal) errores.pedido = "Los precios cambiaron. Actualiza la página para ver tu total de hoy.";
+    else if (!esIntento(s.intento)) errores.pedido = "No se pudo leer tu pedido. Actualiza la página e intenta de nuevo.";
+  }
+
+  const entrega = entregas.find((e) => e.id === s.entrega)?.id;
+  if (!entrega) errores.entrega = "Escoge cómo la quieres.";
+  else if (entrega === "domicilio" && !tienda.domicilio) errores.entrega = "Por ahora no hay servicio a domicilio.";
+
+  const nombre = texto(s.nombre, 60);
+  if (nombre.length < 2) errores.nombre = "Escribe tu nombre para saber de quién es.";
+
+  const telefono = telefonoLimpio(typeof s.telefono === "string" ? s.telefono.slice(0, 40) : "");
+  if (!telefono) errores.telefono = "Escribe los 10 dígitos de tu teléfono.";
+
+  const domicilio = entrega === "domicilio";
+  const direccion = domicilio ? texto(s.direccion, 160) : "";
+  if (domicilio && direccion.length < 5) errores.direccion = "Escribe la calle y el número, o el nombre del lugar.";
+  const u = s.ubicacion as { lat?: unknown; lng?: unknown } | null | undefined;
+  const lat = numeroEntre(u?.lat, -90, 90);
+  const lng = numeroEntre(u?.lng, -180, 180);
+
+  const d = disponibilidad(tienda, ahora);
+  let para: Date | null = null;
+  if (s.para === null || s.para === undefined || s.para === "") {
+    if (d.recibe && !d.inmediato) errores.para = "Ahorita está cerrado. Escoge una hora.";
+  } else {
+    para = new Date(String(s.para));
+    if (Number.isNaN(para.getTime()) || (d.recibe && !horaValida(tienda, para, ahora))) errores.para = "Esa hora ya no está disponible. Escoge otra.";
+  }
+
+  const pago = formasDePago.find((p) => p.id === s.pago)?.id;
+  if (!pago || !tienda.pagos.includes(pago)) errores.pago = "Escoge cómo vas a pagar.";
+  let pagaCon: number | null = null;
+  if (domicilio && pago === "efectivo" && s.pagaCon !== null && s.pagaCon !== undefined) {
+    pagaCon = numeroEntre(s.pagaCon, 1, 100_000);
+    if (pagaCon === null || !Number.isInteger(pagaCon)) errores.pagaCon = "Escribe la cantidad con números.";
+    else if (pagaCon < totalDe(renglones)) errores.pagaCon = "Es menos que el total de tu pedido.";
+  }
+
+  if (Object.keys(errores).length) return { errores };
+  return {
+    pedido: {
+      intento: (s.intento as string).toLowerCase(),
+      renglones,
+      subtotal: totalDe(renglones),
+      entrega: entrega!,
+      para,
+      nombre,
+      telefono: telefono!,
+      direccion: direccion || null,
+      referencias: (domicilio && texto(s.referencias, 160)) || null,
+      ubicacion: domicilio && lat !== null && lng !== null ? { lat, lng } : null,
+      pago: pago!,
+      pagaCon,
+      nota: texto(s.nota, 280) || null,
+    },
+  };
+}

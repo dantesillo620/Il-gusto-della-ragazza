@@ -1,4 +1,16 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs"
+  "framework": "nextjs",
+  "functions": {
+    "app/api/tareas/limpieza/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "limpieza": {
+      "schedule": "0 5 * * *",
+      "timezone": "America/Mexico_City",
+      "function": "api/tareas/limpieza"
+    }
+  }
 }

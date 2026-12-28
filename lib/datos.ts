@@ -8,8 +8,6 @@ export const negocio = {
   lema: "Sabe especial",
   telefono: "343 688 0161",
   telefonoEnlace: "+523436880161",
-  /** Por confirmar con el negocio: que este número tenga WhatsApp. */
-  whatsapp: "523436880161",
   direccion: "Morelos esquina Independencia 50C",
   colonia: "El Fresnito, 49340 Tapalpa, Jalisco",
   mapa: "https://maps.app.goo.gl/ocaFi4Umphsz1z2q6",
@@ -100,6 +98,26 @@ export const bebidas = [
   { id: "refresco-familiar", nombre: "Refresco familiar", precio: 60 },
 ] as const;
 
+/** Reglas de los pedidos en línea. Lo que cambia cada día (pausas, envío, formas de pago) se maneja desde el panel. */
+export const enLinea = {
+  /** Minutos mínimos entre que se pide y la hora que se puede escoger. */
+  anticipacion: 30,
+  /** Cada cuántos minutos se ofrece una hora. */
+  intervalo: 15,
+  /** La última hora que se puede escoger, en minutos antes de cerrar. */
+  margenCierre: 15,
+  /** Con más piezas conviene ponerse de acuerdo por teléfono. */
+  maxPiezas: 40,
+} as const;
+
+export const formasDePago = [
+  { id: "efectivo", nombre: "Efectivo" },
+  { id: "transferencia", nombre: "Transferencia" },
+  { id: "tarjeta", nombre: "Tarjeta" },
+] as const;
+
+export type Pago = (typeof formasDePago)[number]["id"];
+
 /** 0 = domingo. Horas en formato de 24 h, hora del centro de México. */
 export const horario: Record<number, { abre: number; cierra: number } | null> = {
   0: { abre: 14, cierra: 22 },
@@ -111,6 +129,8 @@ export const horario: Record<number, { abre: number; cierra: number } | null> = 
   6: { abre: 14, cierra: 22 },
 };
 
+export const esIngrediente = (id: string): id is Ingrediente => ingredientes.some((i) => i.id === id);
+
 export const nombreDe = (id: Ingrediente) => ingredientes.find((i) => i.id === id)!.nombre;
 
 /** "Jamón, jalapeño y jitomate" */
@@ -119,7 +139,8 @@ export function enumerar(ids: readonly Ingrediente[]) {
   return n.length < 2 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} y ${n.at(-1)}`;
 }
 
-export const pesos = (n: number) => `$${n}`;
+/** "$1,240" */
+export const pesos = (n: number) => `$${n.toLocaleString("en-US")}`;
 
 const mismos = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((x) => b.includes(x));

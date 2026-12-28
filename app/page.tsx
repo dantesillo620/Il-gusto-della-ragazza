@@ -1,4 +1,6 @@
+import { Analytics } from "@vercel/analytics/next";
 import Image from "next/image";
+import Link from "next/link";
 import { Armar } from "@/components/Armar";
 import { EstadoAbierto } from "@/components/Estado";
 import { Logo } from "@/components/Logo";
@@ -6,7 +8,10 @@ import { Mapa } from "@/components/Mapa";
 import { Menu } from "@/components/Menu";
 import { Pedido } from "@/components/Pedido";
 import { Semana } from "@/components/Semana";
-import { armar, esPropuesta, negocio, pesos } from "@/lib/datos";
+import { ProveedorTienda } from "@/components/Tienda";
+import { armar, negocio, pesos } from "@/lib/datos";
+import { tiendaGuardada } from "@/lib/servidor/tienda";
+import type { Tienda } from "@/lib/tienda";
 import fachada from "@/public/fotos/fachada.jpg";
 import letrero from "@/public/fotos/letrero.jpg";
 import pizzaChampironi from "@/public/fotos/pizza-champironi.webp";
@@ -17,14 +22,18 @@ import fotoRagazza from "@/public/fotos/ragazza.jpg";
 
 const { resenas } = negocio;
 
-const preguntas = [
+const preguntasDe = ({ domicilio, envio, lista }: Tienda) => [
   {
     p: "¿Llevan a domicilio?",
-    r: "Sí. Manda tu pedido y tu ubicación, y te confirmamos si llegamos y cuánto cuesta el envío.",
+    r: !domicilio
+      ? "Por ahora no. Puedes comer aquí o pedir para llevar."
+      : !lista
+        ? "Sí. Llámanos y te decimos si llegamos y cuánto cuesta el envío."
+        : `Sí. Haz tu pedido aquí mismo y escoge «A domicilio». ${envio === null ? "Te confirmamos si llegamos y cuánto cuesta el envío" : `El envío cuesta ${pesos(envio)}`}.`,
   },
   {
     p: "Somos un grupo grande, ¿qué hacemos?",
-    r: "Pide antes de llegar. En las noches con muchos pedidos la espera puede crecer. Si nos avisas con tiempo, te decimos a qué hora estarían listas.",
+    r: `Pide antes de llegar. En las noches con muchos pedidos la espera puede crecer. ${lista ? "Puedes escoger a qué hora las quieres" : "Si nos avisas con tiempo, te decimos a qué hora estarían listas"}.`,
   },
   {
     p: "¿Puedo agregarle ingredientes?",
@@ -58,9 +67,10 @@ const datosEstructurados = {
   ],
 };
 
-export default function Inicio() {
+export default async function Inicio() {
+  const tienda = await tiendaGuardada();
   return (
-    <>
+    <ProveedorTienda inicial={tienda}>
       <a className="saltar" href="#menu">
         Ir al menú
       </a>
@@ -96,7 +106,7 @@ export default function Inicio() {
           </h1>
           <div className="portada-abajo">
             <EstadoAbierto />
-            <p>Come aquí, pide para llevar o a domicilio.</p>
+            <p>{tienda.domicilio ? "Come aquí, pide para llevar o a domicilio." : "Come aquí o pide para llevar."}</p>
             <div className="portada-acciones">
               <a className="boton" href="#menu">
                 Ver el menú
@@ -231,7 +241,7 @@ export default function Inicio() {
         <section className="preguntas" aria-labelledby="t-preguntas">
           <h2 id="t-preguntas">Antes de venir</h2>
           <div>
-            {preguntas.map(({ p, r }, i) => (
+            {preguntasDe(tienda).map(({ p, r }, i) => (
               <details key={p} name="preguntas" open={i === 0}>
                 <summary>
                   {p}
@@ -259,11 +269,15 @@ export default function Inicio() {
             <br />
             Sábado y domingo de 2 a 10 p.m.
           </p>
+          <p>
+            <Link href="/privacidad">Aviso de privacidad</Link>
+          </p>
         </div>
       </footer>
 
       <Pedido />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(datosEstructurados) }} />
-    </>
+      <Analytics />
+    </ProveedorTienda>
   );
 }
