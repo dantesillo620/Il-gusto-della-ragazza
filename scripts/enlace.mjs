@@ -2,7 +2,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import pg from "pg";
 
-const url = process.env.DATABASE_URL;
+// `vercel env run` también carga .env.local, y ahí DATABASE_URL es la base local. La otra solo existe en producción.
+const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
 if (!url) {
   console.error("Falta DATABASE_URL.");
   process.exit(1);
