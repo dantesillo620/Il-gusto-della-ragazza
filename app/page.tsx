@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Armar } from "@/components/Armar";
 import { EstadoAbierto } from "@/components/Estado";
+import { Icono } from "@/components/Iconos";
 import { Logo } from "@/components/Logo";
 import { Mapa } from "@/components/Mapa";
 import { Menu } from "@/components/Menu";
@@ -60,6 +61,7 @@ const datosEstructurados = {
     postalCode: "49340",
     addressCountry: "MX",
   },
+  sameAs: negocio.redes.map((r) => r.enlace),
   geo: { "@type": "GeoCoordinates", latitude: negocio.coordenadas.lat, longitude: negocio.coordenadas.lng },
   openingHoursSpecification: [
     { "@type": "OpeningHoursSpecification", dayOfWeek: ["Thursday", "Friday"], opens: "17:00", closes: "22:00" },
@@ -269,6 +271,16 @@ export default async function Inicio() {
             <br />
             Sábado y domingo de 2 a 10 p.m.
           </p>
+          <ul className="pie-redes">
+            {negocio.redes.map((r) => (
+              <li key={r.id}>
+                <a href={r.enlace} target="_blank" rel="noopener">
+                  <Icono de={r.id} />
+                  {r.nombre}
+                </a>
+              </li>
+            ))}
+          </ul>
           <p>
             <Link href="/privacidad">Aviso de privacidad</Link>
           </p>

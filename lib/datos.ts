@@ -11,6 +11,10 @@ export const negocio = {
   direccion: "Morelos esquina Independencia 50C",
   colonia: "El Fresnito, 49340 Tapalpa, Jalisco",
   mapa: "https://maps.app.goo.gl/ocaFi4Umphsz1z2q6",
+  redes: [
+    { id: "facebook", nombre: "Facebook", enlace: "https://www.facebook.com/profile.php?id=100094096157746" },
+    { id: "instagram", nombre: "Instagram", enlace: "https://www.instagram.com/ilgustodellaragazza/" },
+  ],
   coordenadas: { lat: 19.9437975, lng: -103.7547333 },
   /** Contadas a mano en la ficha de Google. Al actualizar una cifra, revisar todas. */
   resenas: {
