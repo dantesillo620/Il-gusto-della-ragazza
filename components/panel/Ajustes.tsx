@@ -4,15 +4,20 @@ import { useEffect, useState } from "react";
 import { permiso, probarAvisos, type Soporte } from "@/lib/avisos";
 import { api } from "@/lib/cliente";
 import { formasDePago } from "@/lib/datos";
-import { diaDe, horaDe } from "@/lib/horario";
+import type { PedidoPanel } from "@/lib/estados";
+import { diaDe, laHora } from "@/lib/horario";
 import { preferir, usePreferencias } from "@/lib/preferencias";
 import type { Equipo } from "@/lib/servidor/sesion";
 import type { Tienda } from "@/lib/tienda";
 import { despertarTimbre, sonarTimbre } from "@/lib/timbre";
 import { ActivarAvisos } from "./ActivarAvisos";
+import { Calendario } from "./Calendario";
+import { Interruptor } from "./Interruptor";
 import { alFallar } from "./Panel";
 
-export function Ajustes({ tienda, llave, soporte, alCambiar }: { tienda: Tienda; llave: string; soporte: Soporte | null; alCambiar: (t: Tienda) => void }) {
+type Props = { tienda: Tienda; ahora: Date; pedidos: PedidoPanel[]; llave: string; soporte: Soporte | null; alCambiar: (t: Tienda) => void };
+
+export function Ajustes({ tienda, ahora, pedidos, llave, soporte, alCambiar }: Props) {
   const [guardado, setGuardado] = useState<{ texto: string; mal?: boolean } | null>(null);
   const [envio, setEnvio] = useState(String(tienda.envio ?? ""));
 
@@ -32,6 +37,12 @@ export function Ajustes({ tienda, llave, soporte, alCambiar }: { tienda: Tienda;
 
   return (
     <div className="ajustes">
+      <section aria-labelledby="t-dias">
+        <h2 id="t-dias">Días que abren</h2>
+        <p className="ajustes-texto">Toca un día para cerrarlo, abrirlo o cambiarle la hora. En un día cerrado la página no recibe pedidos, ni siquiera para otra fecha.</p>
+        <Calendario tienda={tienda} ahora={ahora} pedidos={pedidos} alCambiar={alCambiar} />
+      </section>
+
       <section aria-labelledby="t-pedidos">
         <h2 id="t-pedidos">Pedidos</h2>
         <Interruptor puesto={tienda.domicilio} alCambiar={(domicilio) => guardar({ domicilio })} titulo="Servicio a domicilio" texto="Apágalo cuando no haya quien reparta." />
@@ -98,18 +109,6 @@ export function Ajustes({ tienda, llave, soporte, alCambiar }: { tienda: Tienda;
       <EsteEquipo llave={llave} soporte={soporte} />
       <Acceso />
     </div>
-  );
-}
-
-function Interruptor({ puesto, alCambiar, titulo, texto }: { puesto: boolean; alCambiar: (p: boolean) => void; titulo: string; texto: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={puesto} className="ajuste interruptor" onClick={() => alCambiar(!puesto)}>
-      <span>
-        <strong>{titulo}</strong>
-        <span>{texto}</span>
-      </span>
-      <span className="interruptor-riel" aria-hidden="true" />
-    </button>
   );
 }
 
@@ -196,7 +195,7 @@ function Acceso() {
           <li key={i}>
             <strong>{e.nombre}</strong>
             <span>
-              {e.este ? "Es este" : `Visto ${diaDe(new Date(e.vistoEn), equipos.ahora)} a las ${horaDe(new Date(e.vistoEn))}`}
+              {e.este ? "Es este" : `Visto ${diaDe(new Date(e.vistoEn), equipos.ahora)} a ${laHora(new Date(e.vistoEn))}`}
               {e.avisos && ", recibe avisos"}
             </span>
           </li>

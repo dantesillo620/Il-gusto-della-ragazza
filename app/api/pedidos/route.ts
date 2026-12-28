@@ -6,7 +6,7 @@ import { avisoDePedido, crearPedido, pedidoDelPanel, pedidoPorIntento, pedidosSi
 import { cuerpo, Falla, quienPide, ruta } from "@/lib/servidor/ruta";
 import { consultarTienda } from "@/lib/servidor/tienda";
 import { revisar } from "@/lib/solicitud";
-import { disponibilidad } from "@/lib/tienda";
+import { disponibilidad, porQueNo } from "@/lib/tienda";
 
 /** Lo que dura la vigilancia de un pedido que nadie contesta. */
 export const maxDuration = 300;
@@ -21,7 +21,7 @@ export const POST = ruta(async (peticion) => {
   const ahora = new Date();
   const tienda = await consultarTienda();
   const d = disponibilidad(tienda, ahora);
-  if (!d.recibe) throw new Falla(409, "En este momento no se reciben pedidos en línea.", { tienda });
+  if (!d.recibe) throw new Falla(409, porQueNo(d.motivo, tienda, ahora), { tienda });
 
   const { pedido: revisado, errores } = revisar(datos, tienda, ahora);
   if (errores) throw new Falla(400, "Revisa tus datos.", { errores, tienda });

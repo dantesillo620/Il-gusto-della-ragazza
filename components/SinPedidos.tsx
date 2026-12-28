@@ -1,4 +1,5 @@
 import { negocio } from "@/lib/datos";
+import { porQueNo, type Motivo, type Tienda } from "@/lib/tienda";
 
 export function Llamar({ className }: { className: string }) {
   return (
@@ -8,15 +9,13 @@ export function Llamar({ className }: { className: string }) {
   );
 }
 
-/** Por qué no se puede pedir por la página en este momento, y cómo pedir de todas formas. */
-export function SinPedidos({ motivo }: { motivo: "apagada" | "pausa" }) {
+/** Por qué no se puede pedir por la página en este momento y qué hacer mientras. */
+export function SinPedidos({ motivo, tienda, ahora }: { motivo: Motivo; tienda: Tienda; ahora: Date }) {
+  // Cerrado no se ofrece llamar: desde un día cerrado no se encarga, tampoco por teléfono.
+  if (motivo === "cerrado") return <p className="hoja-cerrado">{porQueNo(motivo, tienda, ahora)} Lo que escogiste se queda guardado.</p>;
   return (
     <>
-      <p className="hoja-ayuda">
-        {motivo === "pausa"
-          ? "En este momento no estamos tomando pedidos por la página. Intenta en un rato o llámanos."
-          : "Por ahora los pedidos son por teléfono. Llama y di que viste el menú aquí."}
-      </p>
+      <p className="hoja-ayuda">{porQueNo(motivo, tienda, ahora)}</p>
       <Llamar className="boton" />
     </>
   );

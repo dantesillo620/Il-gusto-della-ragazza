@@ -906,6 +906,212 @@ div.ajuste input {
   transform: translateX(1.7rem);
 }
 
+/* Los días que abren: encendidos los que sí, apagados los que no */
+
+.calendario {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1.75rem 2.5rem;
+  align-items: start;
+  margin-top: 1.5rem;
+}
+
+.calendario h3 {
+  margin-bottom: 0.7rem;
+  font-size: 1.5rem;
+}
+
+.calendario-mes {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.calendario-letra {
+  color: var(--apagado);
+  font-size: 1rem;
+  text-align: center;
+}
+
+.calendario-dia {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 3rem;
+  padding: 0.25rem 0 0;
+  border: 0;
+  border-radius: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendario-dia,
+.calendario-muestra {
+  background: var(--noche-2);
+  color: var(--apagado);
+}
+
+:is(.calendario-dia, .calendario-muestra)[data-abren] {
+  background: var(--blanco);
+  color: var(--noche);
+}
+
+.calendario-dia[aria-expanded="true"] {
+  box-shadow:
+    0 0 0 2px var(--noche),
+    0 0 0 5px var(--farol);
+}
+
+.calendario-hoy {
+  margin-top: 0.1rem;
+  font-size: 0.8rem;
+}
+
+.calendario-marca {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--coral);
+}
+
+.calendario-marca[data-duda] {
+  top: -0.3rem;
+  right: -0.2rem;
+  width: 1.3rem;
+  height: 1.3rem;
+  padding-top: 0.15rem;
+  background: var(--farol);
+  color: var(--noche);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.calendario-claves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  margin: 1.3rem 0 0.4rem;
+  color: #c9cde3;
+  font-size: 1.0625rem;
+}
+
+.calendario-claves li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.calendario-claves span {
+  position: static;
+  margin-top: -0.2rem;
+}
+
+.calendario-muestra {
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 0.35rem;
+}
+
+.calendario-ficha {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 0.3rem 0.5rem;
+  padding: 1.1rem 1.1rem 0.6rem;
+  border-radius: 1rem;
+  background: var(--noche-2);
+  color: #dfe2f1;
+  /* La cabeza y el menú del celular están fijos: al abrirse no debe quedar detrás. */
+  scroll-margin: 5.5rem 0 6rem;
+  transition:
+    opacity 180ms,
+    transform 220ms var(--salida);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+.calendario-ficha :is(h4, strong, label) {
+  color: var(--blanco);
+}
+
+.calendario-ficha h4 {
+  font-size: 1.3rem;
+  line-height: 1.1;
+}
+
+.calendario-ficha > p {
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.calendario-ficha > [role="status"] {
+  min-height: 0;
+  margin: 0;
+}
+
+.calendario-ficha .interruptor {
+  padding-block: 0.35rem;
+  border: 0;
+}
+
+.calendario-ficha .interruptor strong {
+  font-size: 1.1875rem;
+}
+
+.calendario-respuestas,
+.calendario-horas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.6rem;
+}
+
+.calendario-respuestas button {
+  min-height: 3.2rem;
+  padding: 0.4rem 0.8rem 0.15rem;
+  border: 0;
+  border-radius: 0.8rem;
+  background: var(--blanco);
+  color: var(--noche);
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.calendario-horas label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.calendario-horas select {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0.9rem 0.25rem;
+  border: 0;
+  border-radius: 0.8rem;
+  background-color: var(--blanco);
+  color: var(--noche);
+  font-weight: 600;
+}
+
+.calendario-ojo {
+  padding: 0.7rem 0.9rem 0.5rem;
+  border-radius: 0.7rem;
+  background: var(--farol);
+  color: var(--noche);
+  font-weight: 600;
+}
+
 .ajustes-guardado,
 .ajustes .falla {
   min-height: 1.4em;
@@ -1092,6 +1298,13 @@ div.ajuste input {
   .historial-pesos {
     grid-column: 2;
     grid-row: 1;
+  }
+}
+
+@media (max-width: 360px) {
+  .modo {
+    gap: 0.45rem;
+    padding-inline: 0.75rem;
   }
 }
 

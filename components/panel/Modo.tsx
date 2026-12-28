@@ -2,15 +2,15 @@
 
 import { useRef, useState } from "react";
 import { api, mensajeDe } from "@/lib/cliente";
-import { cuandoEs, estadoEn, horaDe, modoVigente } from "@/lib/horario";
+import { cuandoEs, estadoEn, laHora, modoVigente } from "@/lib/horario";
 import { vencimiento, type Modo, type Tienda } from "@/lib/tienda";
 import { Icono } from "../Iconos";
 
-/** "hasta las 7:30 p.m.", "hasta mañana a las 4 a.m." o "hasta que la quites" */
+/** "hasta las 7:30 p.m.", "hasta mañana a la 1 a.m." o "hasta que la quites" */
 export const hastaCuando = (tienda: Tienda, ahora: Date) => `hasta ${tienda.hasta ? cuandoEs(new Date(tienda.hasta), ahora) : "que la quites"}`;
 
 /** Cómo está la pizzería en este momento, y el botón para cambiarlo. */
-export function ModoDeLaTienda({ tienda, ahora, alCambiar }: { tienda: Tienda; ahora: Date; alCambiar: (t: Tienda) => void }) {
+export function ModoDeLaTienda({ tienda, ahora, alCambiar, verCalendario }: { tienda: Tienda; ahora: Date; alCambiar: (t: Tienda) => void; verCalendario: () => void }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const [ocupado, setOcupado] = useState(false);
   const [falla, setFalla] = useState("");
@@ -56,8 +56,8 @@ export function ModoDeLaTienda({ tienda, ahora, alCambiar }: { tienda: Tienda; a
             </button>
           </header>
           {opcion("horario", "Según el horario", normal.texto)}
-          {opcion("abierto", "Abierto ahora", `Aunque hoy no toque. Vuelve al horario a las ${horaDe(vencimiento("abierto", null, ahora)!)}`)}
-          {opcion("cerrado", "Cerrado por hoy", "Mañana vuelve al horario de siempre.")}
+          {opcion("abierto", "Abierto ahora", `Aunque hoy no toque. Vuelve al horario a ${laHora(vencimiento("abierto", null, ahora)!)}`)}
+          {opcion("cerrado", "Cerrado por hoy", "Solo hoy. Mañana vuelve al horario.")}
           <div className="modo-opcion" aria-current={modo === "pausa" || undefined}>
             <strong>Pausar los pedidos en línea</strong>
             <span>La página avisa que intenten más tarde o llamen.</span>
@@ -73,6 +73,16 @@ export function ModoDeLaTienda({ tienda, ahora, alCambiar }: { tienda: Tienda; a
               </button>
             </div>
           </div>
+          <button
+            type="button"
+            className="boton-texto"
+            onClick={() => {
+              dialogo.current?.close();
+              verCalendario();
+            }}
+          >
+            Cerrar o abrir otro día
+          </button>
           {falla && (
             <p className="falla" role="alert">
               {falla}

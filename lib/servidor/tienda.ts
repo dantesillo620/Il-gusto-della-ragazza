@@ -1,17 +1,18 @@
 import "server-only";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
-import { formasDePago, type Pago } from "@/lib/datos";
+import { formasDePago, horario, jornada, type Horas, type Pago } from "@/lib/datos";
+import { claveDeDia, esDia, festivoDe, momento } from "@/lib/horario";
 import { tiendaApagada, vencimiento, type Modo, type Tienda } from "@/lib/tienda";
 import { ejecutar, fila, hayBase } from "./bd";
 import { Falla } from "./ruta";
 
-type Fila = { modo: Modo; modo_hasta: Date | null; domicilio: boolean; envio: number | null; minutos: number; pagos: Pago[]; lista: boolean };
+type Fila = { modo: Modo; modo_hasta: Date | null; dias: Tienda["dias"]; domicilio: boolean; envio: number | null; minutos: number; pagos: Pago[]; lista: boolean };
 
 /** Como está en este momento. */
 export async function consultarTienda(): Promise<Tienda> {
   if (!hayBase()) return tiendaApagada;
-  const a = (await fila<Fila>("select modo, modo_hasta, domicilio, envio, minutos, pagos, clave is not null as lista from ajustes"))!;
-  return { lista: a.lista, modo: a.modo, hasta: a.modo_hasta?.toISOString() ?? null, domicilio: a.domicilio, envio: a.envio, minutos: a.minutos, pagos: a.pagos };
+  const a = (await fila<Fila>("select modo, modo_hasta, dias, domicilio, envio, minutos, pagos, clave is not null as lista from ajustes"))!;
+  return { lista: a.lista, modo: a.modo, hasta: a.modo_hasta?.toISOString() ?? null, dias: a.dias, domicilio: a.domicilio, envio: a.envio, minutos: a.minutos, pagos: a.pagos };
 }
 
 /**
@@ -32,7 +33,30 @@ const entero = (v: unknown, min: number, max: number, mensaje: string) => {
   return v;
 };
 
-/** Cambia solo lo que venga en `cambios`. */
+/** Revisa las fechas que se quieren cambiar. Las que quedan como siempre van en null, que las quita de la lista. */
+function revisarDias(entrada: unknown, ahora: Date) {
+  if (typeof entrada !== "object" || !entrada) throw new Falla(400, "No se entendió qué día cambiar.");
+  const dias: Record<string, Horas | "cerrado" | null> = {};
+  for (const [dia, v] of Object.entries(entrada)) {
+    if (!esDia(dia) || dia < claveDeDia(ahora) || dia > claveDeDia(momento(ahora, 366, 0))) throw new Falla(400, "Ese día no se puede cambiar.");
+    const siempre = horario[new Date(dia).getUTCDay()];
+    if (v === "cerrado") {
+      dias[dia] = siempre && v;
+      continue;
+    }
+    const { abre, cierra } = (v ?? {}) as Record<string, unknown>;
+    const horas = {
+      abre: entero(abre, jornada.desde, jornada.hasta - 1, "Escoge a qué hora abren."),
+      cierra: entero(cierra, jornada.desde + 1, jornada.hasta, "Escoge a qué hora cierran."),
+    };
+    if (horas.cierra <= horas.abre) throw new Falla(400, "La hora de cerrar tiene que ser después de la de abrir.");
+    // En un festivo se guarda aunque sea lo de siempre: es la manera de confirmar que sí abren.
+    dias[dia] = horas.abre === siempre?.abre && horas.cierra === siempre.cierra && !festivoDe(dia) ? null : horas;
+  }
+  return dias;
+}
+
+/** Cambia solo lo que venga en `cambios`. Después hay que llamar a `refrescarPagina`. */
 export async function ajustarTienda(cambios: Record<string, unknown>, ahora: Date): Promise<Tienda> {
   const columnas: Record<string, unknown> = {};
   if ("modo" in cambios) {
@@ -50,10 +74,12 @@ export async function ajustarTienda(cambios: Record<string, unknown>, ahora: Dat
     if (!pagos.length) throw new Falla(400, "Deja al menos una forma de pago.");
     columnas.pagos = pagos;
   }
+  if ("dias" in cambios) columnas.dias = revisarDias(cambios.dias, ahora);
   const nombres = Object.keys(columnas);
   if (nombres.length) {
-    await ejecutar(`update ajustes set ${nombres.map((n, i) => `${n} = $${i + 1}`).join(", ")}`, Object.values(columnas));
-    refrescarPagina();
+    // Los días se suman a los que ya había, así dos equipos pueden cambiar fechas distintas al mismo tiempo.
+    const nuevo = (n: string, i: number) => (n === "dias" ? `jsonb_strip_nulls(dias || $${i + 1})` : `$${i + 1}`);
+    await ejecutar(`update ajustes set ${nombres.map((n, i) => `${n} = ${nuevo(n, i)}`).join(", ")}`, Object.values(columnas));
   }
   return consultarTienda();
 }

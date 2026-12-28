@@ -8,7 +8,7 @@ import { alHacer, terminado, type Accion, type EstadoPedido, type PedidoPanel } 
 import { estadoEn, MINUTO, modoVigente } from "@/lib/horario";
 import { usePreferencias } from "@/lib/preferencias";
 import { useSondeo } from "@/lib/sondeo";
-import type { Tienda } from "@/lib/tienda";
+import { disponibilidad, type Tienda } from "@/lib/tienda";
 import { despertarTimbre, usePantallaEncendida, useTimbre } from "@/lib/timbre";
 import { Logo } from "../Logo";
 import { Ajustes } from "./Ajustes";
@@ -69,6 +69,7 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
   const soporte = useSoporte();
 
   const estado = estadoEn(tienda, new Date(ahora));
+  const { recibe } = disponibilidad(tienda, new Date(ahora));
   const enPausa = modoVigente(tienda, new Date(ahora)) === "pausa";
   const visibles = pedidos.filter((p) => !terminado(p.estado) || (p.canceladoPor === "cliente" && !vistos.includes(p.numero)));
   const nuevos = visibles.filter((p) => p.estado === "nuevo");
@@ -122,6 +123,17 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
     return () => clearTimeout(t);
   }, [nota]);
 
+  /** Lo que se cambia desde aquí vale más que una consulta que ya venía en camino. */
+  const cambiarTienda = (t: Tienda) => {
+    cambios.current++;
+    setTienda(t);
+  };
+
+  const irA = (v: typeof vista) => {
+    setVista(v);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+
   const reemplazar = (p: PedidoPanel) => startTransition(() => setPedidos((l) => l.map((x) => (x.numero === p.numero ? p : x))));
 
   const mover: Mover = async (p, accion, datos) => {
@@ -148,10 +160,10 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
     <div className="panel" data-vista={vista}>
       <header className="panel-cabeza">
         <Logo forma="nombre" titulo="Il gusto della ragazza" className="panel-logo" />
-        <ModoDeLaTienda tienda={tienda} ahora={new Date(ahora)} alCambiar={setTienda} />
+        <ModoDeLaTienda tienda={tienda} ahora={new Date(ahora)} alCambiar={cambiarTienda} verCalendario={() => irA("ajustes")} />
         <nav aria-label="Panel">
           {vistas.map(([id, nombre]) => (
-            <button key={id} type="button" aria-current={vista === id ? "page" : undefined} onClick={() => setVista(id)}>
+            <button key={id} type="button" aria-current={vista === id ? "page" : undefined} onClick={() => irA(id)}>
               {nombre}
               {id === "pedidos" && nuevos.length > 0 && <span className="panel-cuenta">{nuevos.length}</span>}
             </button>
@@ -173,7 +185,7 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
               className="boton-texto"
               onClick={() =>
                 api<{ tienda: Tienda }>("panel/ajustes", "PATCH", { modo: "horario" })
-                  .then((r) => setTienda(r.tienda))
+                  .then((r) => cambiarTienda(r.tienda))
                   .catch((e) => setNota({ texto: alFallar(e) }))
               }
             >
@@ -226,15 +238,19 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
               <p>
                 {estado.abierto
                   ? "Cuando entre uno va a sonar el timbre y aparecerá aquí. No hace falta actualizar la página."
-                  : "La página acepta pedidos para el siguiente día que abren. Si hoy van a atender, toca «Cambiar» y escoge «Abierto ahora»."}
+                  : recibe
+                    ? "La página ya recibe pedidos para hoy. Cuando entre uno aparecerá aquí."
+                    : "Mientras tanto, la página no recibe pedidos. Si hoy van a atender, toca «Cambiar» y escoge «Abierto ahora»."}
               </p>
-              <a className="boton-texto" href="/" target="_blank">
-                Hacer un pedido de prueba
-              </a>
+              {recibe && (
+                <a className="boton-texto" href="/" target="_blank">
+                  Hacer un pedido de prueba
+                </a>
+              )}
             </div>
           ))}
         {vista === "historial" && <Historial ahora={ahora} alRegresar={consultar} />}
-        {vista === "ajustes" && <Ajustes tienda={tienda} llave={llave} soporte={soporte} alCambiar={setTienda} />}
+        {vista === "ajustes" && <Ajustes tienda={tienda} ahora={new Date(ahora)} pedidos={pedidos} llave={llave} soporte={soporte} alCambiar={cambiarTienda} />}
       </main>
 
       <div className="nota" role="status">

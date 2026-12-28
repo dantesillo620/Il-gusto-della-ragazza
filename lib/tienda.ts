@@ -1,5 +1,5 @@
-import { enLinea, type Pago } from "./datos";
-import { MINUTO, modoVigente, momento, reloj, turno } from "./horario";
+import { enLinea, type Horas, type Pago } from "./datos";
+import { estadoEn, MINUTO, modoVigente, momento, reloj, turno } from "./horario";
 
 /**
  * horario: lo que diga el horario de siempre.
@@ -15,6 +15,8 @@ export type Tienda = {
   lista: boolean;
   modo: Modo;
   hasta: string | null;
+  /** Días que no siguen el horario de siempre, como los festivos. La llave es "2026-12-31". */
+  dias: Record<string, Horas | "cerrado">;
   domicilio: boolean;
   envio: number | null;
   minutos: number;
@@ -25,31 +27,41 @@ export const tiendaApagada: Tienda = {
   lista: false,
   modo: "horario",
   hasta: null,
+  dias: {},
   domicilio: true,
   envio: null,
   minutos: 30,
   pagos: ["efectivo"],
 };
 
-export type Disponibilidad =
-  | { recibe: false; motivo: "apagada" | "pausa" }
-  | { recibe: true; /** ¿Se puede pedir "lo antes posible"? */ inmediato: boolean; /** Horas que se pueden escoger, todas del mismo día. */ horas: Date[] };
+/** Por qué no se puede pedir en este momento. */
+export type Motivo = "apagada" | "pausa" | "cerrado";
 
+export type Disponibilidad =
+  | { recibe: false; motivo: Motivo }
+  | { recibe: true; /** ¿Se puede pedir "lo antes posible"? */ inmediato: boolean; /** Horas que se pueden escoger, todas de hoy. */ horas: Date[] };
+
+/** Solo se pide para hoy, y solo si hoy abren: desde un día cerrado no se puede encargar para otro. */
 export function disponibilidad(t: Tienda, ahora: Date): Disponibilidad {
   if (!t.lista) return { recibe: false, motivo: "apagada" };
+  const h = turno(t, ahora, 0);
+  if (!h || h.cierra <= ahora) return { recibe: false, motivo: "cerrado" };
   if (modoVigente(t, ahora) === "pausa") return { recibe: false, motivo: "pausa" };
-  for (let mas = 0; mas <= 7; mas++) {
-    const h = turno(t, ahora, mas);
-    if (!h || h.cierra <= ahora) continue;
-    const paso = enLinea.intervalo * MINUTO;
-    const desde = Math.max(ahora.getTime(), h.abre.getTime()) + enLinea.anticipacion * MINUTO;
-    const hasta = h.cierra.getTime() - enLinea.margenCierre * MINUTO;
-    const horas: Date[] = [];
-    for (let x = Math.ceil(desde / paso) * paso; x <= hasta; x += paso) horas.push(new Date(x));
-    const inmediato = h.abre <= ahora;
-    if (inmediato || horas.length) return { recibe: true, inmediato, horas };
-  }
-  return { recibe: false, motivo: "pausa" };
+  const paso = enLinea.intervalo * MINUTO;
+  const desde = Math.max(ahora.getTime(), h.abre.getTime()) + enLinea.anticipacion * MINUTO;
+  const hasta = h.cierra.getTime() - enLinea.margenCierre * MINUTO;
+  const horas: Date[] = [];
+  for (let x = Math.ceil(desde / paso) * paso; x <= hasta; x += paso) horas.push(new Date(x));
+  const inmediato = h.abre <= ahora;
+  return inmediato || horas.length ? { recibe: true, inmediato, horas } : { recibe: false, motivo: "cerrado" };
+}
+
+/** Lo que se le dice al cliente cuando no se puede pedir. */
+export function porQueNo(motivo: Motivo, t: Tienda, ahora: Date) {
+  if (motivo === "apagada") return "Por ahora los pedidos son por teléfono. Llama y di que viste el menú aquí.";
+  if (motivo === "pausa") return "En este momento no estamos tomando pedidos por la página. Intenta en un rato o llámanos.";
+  const { abre } = estadoEn(t, ahora);
+  return abre ? `Está cerrado. Abrimos ${abre} Ese día puedes pedir aquí desde temprano.` : "Está cerrado por ahora.";
 }
 
 /**
@@ -67,7 +79,7 @@ export function horaValida(t: Tienda, para: Date, ahora: Date) {
 /** Hasta cuándo dura cada modo cuando el dueño no dice otra cosa. */
 export function vencimiento(modo: Modo, minutos: number | null, ahora: Date): Date | null {
   if (modo === "pausa") return minutos ? new Date(ahora.getTime() + minutos * MINUTO) : null;
-  if (modo === "cerrado") return momento(ahora, 1, 4 * 60);
+  if (modo === "cerrado") return momento(ahora, 1, 0);
   if (modo === "abierto") {
     // Hasta las 10 de la noche; si ya es tarde, dos horas más.
     const diez = momento(ahora, 0, 22 * 60);

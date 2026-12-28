@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAhora } from "@/lib/ahora";
 import { pesos } from "@/lib/datos";
-import { diaDe, estadoEn, horaDe, MINUTO } from "@/lib/horario";
+import { estadoEn, laHora, MINUTO } from "@/lib/horario";
 import { cambiar, usePedido, vaciar } from "@/lib/pedido";
 import { seguir, useSeguimiento } from "@/lib/seguimiento";
-import { disponibilidad } from "@/lib/tienda";
+import { disponibilidad, type Disponibilidad } from "@/lib/tienda";
 import { DatosDelPedido, type Enviado } from "./DatosDelPedido";
 import { Icono } from "./Iconos";
 import { Llamar, SinPedidos } from "./SinPedidos";
@@ -26,6 +26,8 @@ export function Pedido() {
   const [nota, setNota] = useState("");
   const [enviado, setEnviado] = useState<Enviado | null>(null);
   const enDatos = paso === "datos" && lista.length > 0;
+  const ahora = new Date(useAhora(MINUTO));
+  const d = disponibilidad(tienda, ahora);
 
   // Al irse a otra página, la hoja no puede quedarse abierta bloqueando la siguiente.
   useEffect(() => {
@@ -131,7 +133,7 @@ export function Pedido() {
                   ))}
                 </ul>
 
-                {tienda.lista && (
+                {d.recibe && (
                   <label className="campo">
                     <span>Nota para la cocina (opcional)</span>
                     <textarea rows={2} maxLength={280} value={nota} onChange={(e) => setNota(e.target.value)} />
@@ -143,7 +145,7 @@ export function Pedido() {
                     <span>Total</span>
                     <strong>{pesos(total)}</strong>
                   </p>
-                  <Continuar alContinuar={() => irA("datos")} />
+                  <Continuar d={d} ahora={ahora} alContinuar={() => irA("datos")} />
                   <button
                     type="button"
                     className="boton-texto hoja-vaciar"
@@ -165,19 +167,15 @@ export function Pedido() {
   );
 }
 
-/** Sigue a los datos o, si no se están recibiendo pedidos en línea, explica por qué y ofrece llamar. */
-function Continuar({ alContinuar }: { alContinuar: () => void }) {
+/** Sigue a los datos o, si en este momento no se puede pedir, explica por qué. */
+function Continuar({ d, ahora, alContinuar }: { d: Disponibilidad; ahora: Date; alContinuar: () => void }) {
   const { tienda } = useTienda();
-  const ms = useAhora(MINUTO);
-  if (!ms) return null;
-  const ahora = new Date(ms);
-  const d = disponibilidad(tienda, ahora);
-  if (!d.recibe) return <SinPedidos motivo={d.motivo} />;
+  if (!d.recibe) return <SinPedidos motivo={d.motivo} tienda={tienda} ahora={ahora} />;
   return (
     <>
       {!d.inmediato && (
         <p className="hoja-ayuda">
-          {estadoEn(tienda, ahora).texto.replace(/\.$/, "")}. Puedes dejarlo pedido desde ahora para {diaDe(d.horas[0], ahora)}, a partir de las {horaDe(d.horas[0])}
+          {estadoEn(tienda, ahora).texto} Puedes dejarlo pedido desde ahora, para {laHora(d.horas[0])} o más tarde.
         </p>
       )}
       <button type="button" className="boton" onClick={alContinuar}>

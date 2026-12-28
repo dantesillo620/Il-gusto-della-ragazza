@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { totalDe, type Entrega, type Renglon } from "@/lib/carta";
 import { pesos, type Pago } from "@/lib/datos";
 import { alHacer, clientePuedeCancelar, totalConEnvio, type Accion, type EstadoPedido, type PedidoCliente, type PedidoPanel } from "@/lib/estados";
-import { cuandoEs, dentroDe, MINUTO } from "@/lib/horario";
+import { claveDeDia, cuandoEs, dentroDe, esDia, MINUTO } from "@/lib/horario";
 import { esIntento, type PedidoRevisado } from "@/lib/solicitud";
 import type { Tienda } from "@/lib/tienda";
 import { ejecutar, fila, filas } from "./bd";
@@ -145,7 +145,7 @@ export async function consultarPedido(codigo: string) {
 
 let ultimaLimpieza = 0;
 
-/** Cierra lo que se quedó abierto de días anteriores y borra los datos personales que ya no hacen falta. */
+/** Cierra lo que se quedó abierto de días anteriores y borra los datos personales y las fechas que ya no hacen falta. */
 export async function ponerAlDia(ahora: number) {
   if (ahora - ultimaLimpieza < 10 * MINUTO) return;
   ultimaLimpieza = ahora;
@@ -164,6 +164,7 @@ export async function ponerAlDia(ahora: number) {
   await ejecutar("delete from intentos where en < now() - interval '1 day'");
   await ejecutar("delete from sesiones where vence_en < now()");
   await ejecutar("delete from enlaces where vence_en < now()");
+  await ejecutar("update ajustes set dias = coalesce((select jsonb_object_agg(key, value) from jsonb_each(dias) where key >= $1), '{}') where dias <> '{}'", [claveDeDia(new Date(ahora))]);
   await ejecutar("delete from avisos a using pedidos p where p.id = a.pedido and p.terminado_en < now() - interval '1 hour'");
 }
 
@@ -180,8 +181,7 @@ export async function pedidosEnCurso(): Promise<PedidoPanel[]> {
 
 /** Los pedidos de un día en Tapalpa: cuentan en el día para el que eran, no en el que se hicieron. */
 export async function pedidosDelDia(dia: string): Promise<PedidoPanel[]> {
-  const fecha = new Date(dia);
-  if (Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== dia) throw new Falla(400, "Ese día no existe.");
+  if (!esDia(dia)) throw new Falla(400, "Ese día no existe.");
   return (
     await filas<Fila>(
       `select * from pedidos
@@ -284,7 +284,7 @@ export function avisoDePedido(p: PedidoPanel, recordatorio = 0, ahora = new Date
 
 /** Lo que se le avisa al cliente cuando su pedido cambia, o null si ese cambio no le importa. */
 export function avisoParaCliente(p: PedidoPanel, accion: Accion | "hora", ahora = new Date()) {
-  const hora = p.listaA ? cuandoEs(new Date(p.listaA), ahora).replace(/^las/, "a las") : "";
+  const hora = p.listaA ? cuandoEs(new Date(p.listaA), ahora).replace(/^las? /, "a $&") : "";
   const domicilio = p.entrega === "domicilio";
   const textos: Partial<Record<Accion | "hora", [string, string]>> = {
     aceptar: ["Aceptamos tu pedido", `${conPunto(`${domicilio ? "Te llega" : "Estará listo"} ${hora}`)} Son ${pesos(totalConEnvio(p))}.`],

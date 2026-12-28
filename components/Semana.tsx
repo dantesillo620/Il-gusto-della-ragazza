@@ -1,41 +1,49 @@
 "use client";
 
-import { horario } from "@/lib/datos";
-import { dias, hora, modoVigente } from "@/lib/horario";
-import { useEstado } from "./Estado";
+import { useAhora } from "@/lib/ahora";
+import { horario, type Horas } from "@/lib/datos";
+import { avisosDelHorario, dias, hora, horasDe, mismaMitad, MINUTO, modoVigente, momento, reloj } from "@/lib/horario";
 import { useTienda } from "./Tienda";
 
 const orden = [1, 2, 3, 4, 5, 6, 0];
 
+/** Lo que mide la barra: la de siempre va de las 2 a las 10. Lo que se salga de ahí se dice en el texto. */
+function medidas({ abre, cierra }: Horas) {
+  const desde = Math.min(Math.max(abre, 14), 20);
+  return { ["--desde" as string]: desde - 14, ["--dura" as string]: Math.max(Math.min(cierra, 22) - desde, 2) };
+}
+
 export function Semana() {
-  const e = useEstado();
   const { tienda } = useTienda();
-  const modo = e && modoVigente(tienda, new Date());
-  const aviso =
-    modo === "cerrado"
-      ? "Hoy no abrimos."
-      : modo === "abierto"
-        ? `Hoy sí estamos. ${e!.texto}`
-        : e?.festivo
-          ? "Hoy es día festivo y el horario puede cambiar. Llama antes de venir."
-          : null;
+  const ms = useAhora(MINUTO);
+  const ahora = ms ? new Date(ms) : null;
+  const hoy = ahora && reloj(ahora).dia;
+  const avisos = ahora ? avisosDelHorario(tienda, ahora) : [];
+
+  /** Cada renglón es el próximo día con ese nombre: si este jueves no abren, el renglón del jueves lo dice. */
+  const horasDel = (d: number) => {
+    if (!ahora) return horario[d];
+    if (d === hoy && modoVigente(tienda, ahora) === "cerrado") return null;
+    return horasDe(tienda, momento(ahora, (d - hoy! + 7) % 7, 12 * 60));
+  };
+
   return (
     <>
       <ol className="semana">
         {orden.map((d) => {
-          const h = horario[d];
+          const h = horasDel(d);
           return (
-            <li key={d} data-hoy={e?.dia === d || undefined} data-cerrado={!h || undefined}>
+            <li key={d} data-hoy={hoy === d || undefined} data-cerrado={!h || undefined}>
               <span className="semana-dia">
                 {dias[d]}
-                {e?.dia === d && <span className="semana-hoy">hoy</span>}
+                {hoy === d && <span className="semana-hoy">hoy</span>}
               </span>
-              <span className="semana-barra" style={h ? { ["--desde" as string]: h.abre - 14, ["--dura" as string]: h.cierra - h.abre } : undefined}>
+              <span className="semana-barra" style={h ? medidas(h) : undefined}>
                 {h ? (
                   <>
                     <span>
-                      {h.abre - 12}
-                      <span className="semana-pm"> p.m.</span>
+                      {h.abre % 12 || 12}
+                      <span className={mismaMitad(h) ? "semana-pm" : undefined}> {h.abre < 12 ? "a.m." : "p.m."}</span>
                     </span>
                     <span className="semana-a">a</span>
                     <span>{hora(h.cierra)}</span>
@@ -48,7 +56,7 @@ export function Semana() {
           );
         })}
       </ol>
-      {aviso && <p className="semana-aviso">{aviso}</p>}
+      {avisos.length > 0 && <p className="semana-aviso">{avisos.join(" ")}</p>}
     </>
   );
 }

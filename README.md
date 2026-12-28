@@ -19,12 +19,12 @@ npm run dev
 
 ## Dónde cambiar las cosas
 
-- **Precios, pizzas, bebidas, horario, teléfono y dirección:** `lib/datos.ts`
+- **Precios, pizzas, bebidas, horario de siempre, teléfono y dirección:** `lib/datos.ts`
 - **Pasar de propuesta a sitio oficial:** `esPropuesta = false` en `lib/datos.ts`
 - **Fotos:** `public/fotos`
 - **Textos de la página:** `app/page.tsx`
 - **Aviso de privacidad:** `app/privacidad/page.tsx`
-- **Servicio a domicilio, costo del envío, tiempo de preparación, formas de pago, pausar pedidos:** en el panel, sin tocar código
+- **Días que abren o cierran fuera de lo normal, servicio a domicilio, costo del envío, tiempo de preparación, formas de pago, pausar pedidos:** en el panel, sin tocar código
 
 ## El panel de la pizzería
 
@@ -33,6 +33,8 @@ Está en `/panel`. Se entra con una sola contraseña, desde los equipos que haga
 **Dar acceso.** `npm run panel:enlace` crea un enlace de un solo uso, válido por 7 días, para que la pizzería ponga su contraseña. Sirve también si la olvidan: al usarlo se cierran las demás sesiones. Necesita la CLI de Vercel con acceso al proyecto. Para la base local, `npm run panel:enlace:local`.
 
 Hasta que alguien crea la contraseña, la página no recibe pedidos en línea y solo invita a llamar.
+
+**Cuándo se puede pedir.** Solo para el mismo día y solo si ese día abren: desde la medianoche hasta la hora de cerrar. En un día cerrado no se recibe nada, ni siquiera para otra fecha. En «Ajustes» hay un calendario para bloquear un día, abrir uno en el que normalmente cierran o cambiarle las horas; la página lo anuncia junto al horario dos semanas antes. Los festivos que suelen cambiar el horario salen con un «?» hasta que alguien contesta si abren. La regla está en `lib/tienda.ts`.
 
 **El recorrido de un pedido** está en `lib/estados.ts`:
 

@@ -8,7 +8,7 @@ import { ingredientesDe, nombreDeEntrega } from "@/lib/carta";
 import { api, ErrorDeApi, mensajeDe } from "@/lib/cliente";
 import { formasDePago, negocio, pesos } from "@/lib/datos";
 import { clientePuedeCancelar, terminado, totalConEnvio, type EstadoPedido, type PedidoCliente } from "@/lib/estados";
-import { diaDe, estadoEn, horaDe, MINUTO } from "@/lib/horario";
+import { diaDe, estadoEn, horaDe, laHora, MINUTO } from "@/lib/horario";
 import { cambiar } from "@/lib/pedido";
 import { dejarDeSeguir, seguir } from "@/lib/seguimiento";
 import { useSondeo } from "@/lib/sondeo";
@@ -16,7 +16,7 @@ import type { Tienda } from "@/lib/tienda";
 import { PizzaDibujada } from "./Pizza";
 import { Llamar } from "./SinPedidos";
 
-/** Cada cuánto preguntar cómo va. Un pedido para otro día no necesita estar preguntando. */
+/** Cada cuánto preguntar cómo va. Un pedido para dentro de varias horas no necesita estar preguntando. */
 function cadencia(p: PedidoCliente, ahora: number) {
   if (terminado(p.estado)) return null;
   if (p.estado === "aceptado") return Date.parse(p.para!) - ahora > 120 * MINUTO ? 10 * MINUTO : MINUTO;
@@ -25,7 +25,7 @@ function cadencia(p: PedidoCliente, ahora: number) {
 
 function relato(p: PedidoCliente, tienda: Tienda, ahora: number): { titulo: string; texto: string } {
   const domicilio = p.entrega === "domicilio";
-  const hora = p.listaA ? horaDe(new Date(p.listaA)) : "";
+  const hora = p.listaA ? laHora(new Date(p.listaA)) : "";
   const total = pesos(totalConEnvio(p));
   // Al aceptar se confirma el costo del envío: se dice aquí para que no sea sorpresa en la puerta.
   const cobro = p.envio ? `Son ${total} con el envío.` : `Son ${total}.`;
@@ -39,12 +39,12 @@ function relato(p: PedidoCliente, tienda: Tienda, ahora: number): { titulo: stri
     }
     case "aceptado":
       return {
-        titulo: `${domicilio ? "Te llega" : "Listo"} a las ${hora}`,
+        titulo: `${domicilio ? "Te llega" : "Listo"} a ${hora}`,
         texto: `Lo aceptamos. ${domicilio ? "Te lo llevamos" : "Te esperamos"} ${diaDe(new Date(p.para!), new Date(ahora))} a esa hora. ${domicilio ? cobro : ""}`,
       };
     case "preparando":
       return {
-        titulo: `${domicilio ? "Te llega" : "Listo"} a las ${hora}`,
+        titulo: `${domicilio ? "Te llega" : "Listo"} a ${hora}`,
         texto:
           ahora > Date.parse(p.listaA!) + 5 * MINUTO
             ? "Vamos un poco retrasados, pero ya lo estamos preparando."

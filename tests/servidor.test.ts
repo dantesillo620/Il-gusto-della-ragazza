@@ -7,6 +7,7 @@ import { ejecutar, fila, filas } from "@/lib/servidor/bd";
 import { intentosDe, anotarIntento } from "@/lib/servidor/limites";
 import { avisoDePedido, avisoParaCliente, cambiarHora, cancelarComoCliente, crearPedido, moverPedido, pedidoDelCliente, pedidosDelDia, pedidosEnCurso, pedidosSinAtender, ponerAlDia } from "@/lib/servidor/pedidos";
 import { cifrarClave, claveCorrecta, claveGuardada, enlaceVigente, equipos, estrenarClave, huella } from "@/lib/servidor/sesion";
+import { ajustarTienda, consultarTienda } from "@/lib/servidor/tienda";
 import { revisar, type Solicitud } from "@/lib/solicitud";
 import { tiendaApagada, type Tienda } from "@/lib/tienda";
 
@@ -158,6 +159,76 @@ describe("pedidos", () => {
   });
 });
 
+describe("días que se cambian en el panel", () => {
+  const lunes = new Date("2026-12-28T12:00:00-06:00");
+  const poner = async (dias: unknown, otros = {}) => (await ajustarTienda({ dias, ...otros }, lunes)).dias;
+  beforeEach(() => ejecutar("update ajustes set dias = '{}', modo = 'horario', modo_hasta = null"));
+
+  it("se bloquean y se vuelven a abrir, cada uno por su cuenta", async () => {
+    assert.deepEqual(await poner({ "2026-12-31": "cerrado" }), { "2026-12-31": "cerrado" });
+    assert.deepEqual(await poner({ "2027-01-04": { abre: 14, cierra: 22 } }), { "2026-12-31": "cerrado", "2027-01-04": { abre: 14, cierra: 22 } });
+    // El 2 de enero es sábado: abrir a las 2 es lo de siempre y no hace falta guardarlo.
+    assert.deepEqual(await poner({ "2027-01-02": "cerrado" }), { "2026-12-31": "cerrado", "2027-01-02": "cerrado", "2027-01-04": { abre: 14, cierra: 22 } });
+    assert.deepEqual(await poner({ "2027-01-02": { abre: 14, cierra: 22 } }), { "2026-12-31": "cerrado", "2027-01-04": { abre: 14, cierra: 22 } });
+    assert.deepEqual(await poner({ "2027-01-04": "cerrado" }), { "2026-12-31": "cerrado" });
+    assert.deepEqual((await consultarTienda()).dias, { "2026-12-31": "cerrado" });
+  });
+
+  it("en un festivo guarda también que sí abren como siempre", async () => {
+    assert.deepEqual(await poner({ "2026-12-31": { abre: 17, cierra: 22 } }), { "2026-12-31": { abre: 17, cierra: 22 } });
+  });
+
+  it("dos equipos pueden cambiar días distintos al mismo tiempo", async () => {
+    const fechas = Array.from({ length: 12 }, (_, i) => `2027-01-${String(7 + 7 * Math.floor(i / 4) + (i % 4)).padStart(2, "0")}`);
+    await Promise.all(fechas.map((f) => poner({ [f]: "cerrado" })));
+    assert.deepEqual(Object.keys((await consultarTienda()).dias).sort(), fechas);
+  });
+
+  it("junto con el modo, en un solo paso", async () => {
+    await ajustarTienda({ modo: "cerrado" }, lunes);
+    const t = await ajustarTienda({ dias: { "2026-12-28": { abre: 12, cierra: 23 } }, modo: "horario" }, lunes);
+    assert.equal(t.modo, "horario");
+    assert.equal(t.hasta, null);
+    assert.deepEqual(t.dias, { "2026-12-28": { abre: 12, cierra: 23 } });
+  });
+
+  it("no acepta fechas ni horas que no existen", async () => {
+    for (const dias of [
+      { "2026-12-27": "cerrado" }, // Ya pasó.
+      { "2028-03-02": "cerrado" }, // Falta demasiado.
+      { "2027-02-30": "cerrado" },
+      { "31/12/2026": "cerrado" },
+      { "2026-12-31T00:00": "cerrado" },
+      { __proto__x: "cerrado" },
+      { "2026-12-31": null },
+      { "2026-12-31": "abierto" },
+      { "2026-12-31": { abre: 17 } },
+      { "2026-12-31": { abre: 17, cierra: 17 } },
+      { "2026-12-31": { abre: 22, cierra: 17 } },
+      { "2026-12-31": { abre: 17.5, cierra: 22 } },
+      { "2026-12-31": { abre: 3, cierra: 22 } },
+      { "2026-12-31": { abre: 17, cierra: 24 } },
+      { "2026-12-31": { abre: "17", cierra: "22" } },
+      { "2026-12-31": "cerrado", "2026-02-31": "cerrado" },
+      "cerrado",
+      ["cerrado"],
+      null,
+    ])
+      await assert.rejects(poner(dias), falla(400), JSON.stringify(dias));
+    assert.deepEqual((await consultarTienda()).dias, {});
+  });
+
+  it("olvida los que ya pasaron", async () => {
+    await ejecutar("update ajustes set dias = '{\"2026-12-25\": \"cerrado\", \"2026-12-28\": \"cerrado\", \"2026-12-31\": \"cerrado\"}'");
+    // La limpieza corre a lo más cada diez minutos, contados desde la anterior.
+    await ponerAlDia(new Date("2036-12-28T23:30:00-06:00").getTime());
+    assert.deepEqual((await consultarTienda()).dias, {});
+    await ejecutar("update ajustes set dias = '{\"2036-12-27\": \"cerrado\", \"2036-12-28\": \"cerrado\", \"2036-12-31\": {\"abre\": 17, \"cierra\": 22}}'");
+    await ponerAlDia(new Date("2036-12-28T23:45:00-06:00").getTime());
+    assert.deepEqual((await consultarTienda()).dias, { "2036-12-28": "cerrado", "2036-12-31": { abre: 17, cierra: 22 } });
+  });
+});
+
 describe("acceso al panel", () => {
   it("cifra la contraseña y la reconoce", async () => {
     const guardada = await cifrarClave("tres palabras juntas");
@@ -245,15 +316,17 @@ describe("avisos", () => {
   };
 
   it("dice para qué día es y no repite el punto de «p.m.»", async () => {
+    // El espacio de "8 p.m." es de los que no se parten.
+    const dice = (texto: string, esperado: string) => assert.equal(texto.replaceAll("\u00a0", " "), esperado);
     const lunes = new Date("2026-12-28T10:00:00-06:00");
     const p = await crear({ para: "2026-12-31T20:00:00-06:00" });
-    assert.equal(avisoDePedido(p, 0, lunes).texto, "Ana: 2 Ragazza, para el jueves 31 de diciembre a las 8 p.m.");
-    assert.equal(avisoDePedido(p, 2, jueves).texto, "Hizo su pedido hace 2 minutos: $560, para llevar, para las 8 p.m.");
+    dice(avisoDePedido(p, 0, lunes).texto, "Ana: 2 Ragazza, para el jueves 31 de diciembre a las 8 p.m.");
+    dice(avisoDePedido(p, 2, jueves).texto, "Hizo su pedido hace 2 minutos: $560, para llevar, para las 8 p.m.");
     const aceptado = await moverPedido(p.numero, "aceptar", {}, lunes);
-    assert.equal(avisoParaCliente(aceptado, "aceptar", lunes)!.texto, "Estará listo el jueves 31 de diciembre a las 8 p.m. Son $560.");
-    assert.equal(avisoParaCliente(aceptado, "aceptar", jueves)!.texto, "Estará listo a las 8 p.m. Son $560.");
-    assert.equal(avisoParaCliente(aceptado, "hora", jueves)!.texto, "Ahora estará listo a las 8 p.m.");
-    assert.equal(avisoDePedido(await crear()).texto, "Ana: 2 Ragazza.");
+    dice(avisoParaCliente(aceptado, "aceptar", lunes)!.texto, "Estará listo el jueves 31 de diciembre a las 8 p.m. Son $560.");
+    dice(avisoParaCliente(aceptado, "aceptar", jueves)!.texto, "Estará listo a las 8 p.m. Son $560.");
+    dice(avisoParaCliente(aceptado, "hora", jueves)!.texto, "Ahora estará listo a las 8 p.m.");
+    dice(avisoDePedido(await crear()).texto, "Ana: 2 Ragazza.");
   });
 
   it("solo acepta los servicios de los navegadores", () => {

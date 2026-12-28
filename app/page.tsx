@@ -2,7 +2,7 @@ import { Analytics } from "@vercel/analytics/next";
 import Image from "next/image";
 import Link from "next/link";
 import { Armar } from "@/components/Armar";
-import { EstadoAbierto } from "@/components/Estado";
+import { AvisoDePedidos, EstadoAbierto } from "@/components/Estado";
 import { Icono } from "@/components/Iconos";
 import { Logo } from "@/components/Logo";
 import { Mapa } from "@/components/Mapa";
@@ -134,6 +134,7 @@ export default async function Inicio() {
 
         <section className="menu" id="menu" aria-labelledby="t-menu">
           <h2 id="t-menu">Once pizzas de la casa</h2>
+          <AvisoDePedidos />
           <Menu />
         </section>
 

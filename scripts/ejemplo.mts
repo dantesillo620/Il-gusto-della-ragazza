@@ -1,7 +1,7 @@
 // Llena la base local con pedidos de ejemplo para ver el panel en movimiento. Borra los pedidos que hubiera.
 import { randomUUID } from "node:crypto";
 import type { Accion } from "@/lib/estados";
-import { claveDeDia, momento } from "@/lib/horario";
+import { claveDeDia, dentroDe, momento } from "@/lib/horario";
 import { ejecutar, fila } from "@/lib/servidor/bd";
 import { crearPedido, moverPedido } from "@/lib/servidor/pedidos";
 import { cifrarClave } from "@/lib/servidor/sesion";
@@ -17,7 +17,7 @@ const CLAVE_LOCAL = "tres pizzas calientes";
 await ejecutar("truncate pedidos, avisos, intentos restart identity cascade");
 const { clave } = (await fila<{ clave: string | null }>("select clave from ajustes"))!;
 if (!clave) await ejecutar("update ajustes set clave = $1", [await cifrarClave(CLAVE_LOCAL)]);
-await ejecutar("update ajustes set modo = 'abierto', modo_hasta = now() + interval '3 hours', envio = 40, pagos = '{efectivo,transferencia}'");
+await ejecutar("update ajustes set dias = '{}', modo = 'abierto', modo_hasta = now() + interval '3 hours', envio = 40, pagos = '{efectivo,transferencia}'");
 
 const tienda = { ...tiendaApagada, lista: true, envio: 40 };
 const hace = (minutos: number) => new Date(Date.now() - minutos * 60_000);
@@ -65,7 +65,7 @@ await ejemplo(
 await ejemplo({ nombre: "Memo", lleva: [["casa:chiperoni", 2]] }, 36, [["aceptar", 34], ["lista", 2]]);
 await ejemplo({ nombre: "Doña Carmen", nota: "Una sin cebolla, por favor. Es para un cumpleaños.", lleva: [["casa:especial", 2], ["casa:hawaiana", 1]] }, 33, [["aceptar", 32]]);
 await ejemplo({ nombre: "Luis Ángel", entrega: "aqui", lleva: [["armada:jamon+jalapeno:queso", 1], ["bebida:agua", 2]] }, 14, [["aceptar", 12]]);
-await ejemplo({ nombre: "Grupo de Ciclismo", para: momento(hace(0), 1, 20 * 60), lleva: [["casa:carnes-frias", 4], ["casa:vegetariana", 2], ["bebida:refresco-familiar", 3]] }, 50, [["aceptar", 48]]);
+await ejemplo({ nombre: "Grupo de Ciclismo", para: dentroDe(Date.now(), 150), lleva: [["casa:carnes-frias", 4], ["casa:vegetariana", 2], ["bebida:refresco-familiar", 3]] }, 50, [["aceptar", 48]]);
 // Por contestar
 await ejemplo(
   { nombre: "Sofía Hernández", entrega: "domicilio", direccion: "Hidalgo 12", referencias: "Portón verde, tocar fuerte", ubicacion: { lat: 19.9527, lng: -103.7589 }, pagaCon: 1000, nota: "La Ragazza sin aceituna", lleva: [["casa:ragazza", 2], ["bebida:refresco", 1]] },

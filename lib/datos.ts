@@ -122,8 +122,11 @@ export const formasDePago = [
 
 export type Pago = (typeof formasDePago)[number]["id"];
 
-/** 0 = domingo. Horas en formato de 24 h, hora del centro de México. */
-export const horario: Record<number, { abre: number; cierra: number } | null> = {
+/** De qué hora a qué hora se atiende, en formato de 24 h. */
+export type Horas = { abre: number; cierra: number };
+
+/** Lo de siempre. 0 = domingo, hora del centro de México. Un día distinto, como un festivo, se cambia desde el panel. */
+export const horario: Record<number, Horas | null> = {
   0: { abre: 14, cierra: 22 },
   1: null,
   2: null,
@@ -132,6 +135,9 @@ export const horario: Record<number, { abre: number; cierra: number } | null> = 
   5: { abre: 17, cierra: 22 },
   6: { abre: 14, cierra: 22 },
 };
+
+/** Lo más temprano y lo más tarde que se puede escoger en el panel para un día distinto. */
+export const jornada = { desde: 10, hasta: 23 } as const;
 
 export const esIngrediente = (id: string): id is Ingrediente => ingredientes.some((i) => i.id === id);
 

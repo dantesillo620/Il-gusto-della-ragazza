@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ingredientesDe, nombreDeEntrega, resumenDe } from "@/lib/carta";
 import { formasDePago, negocio, pesos } from "@/lib/datos";
 import { alHacer, totalConEnvio, type Accion, type PedidoPanel } from "@/lib/estados";
-import { dentroDe, diaDe, horaDe, MINUTO } from "@/lib/horario";
+import { dentroDe, diaDe, laHora, MINUTO } from "@/lib/horario";
 import { telefonoLegible } from "@/lib/solicitud";
 import type { Tienda } from "@/lib/tienda";
 import { PizzaDibujada } from "../Pizza";
@@ -112,25 +112,25 @@ function Tiempo({ pedido: p, ahora, minutos }: { pedido: PedidoPanel; ahora: num
 
   if (p.estado === "nuevo") {
     const espera = ahora - Date.parse(p.creadoEn);
-    principal = p.para ? `Para ${diaDe(new Date(p.para), hoy)} a las ${horaDe(new Date(p.para))}` : "Lo antes posible";
+    principal = p.para ? `Para ${diaDe(new Date(p.para), hoy)} a ${laHora(new Date(p.para))}` : "Lo antes posible";
     detalle = espera < MINUTO ? "Acaba de llegar" : `Llegó hace ${min(espera)}`;
     prisa = !p.para && espera > 4 * MINUTO;
   } else if (p.estado === "aceptado" && prometida) {
     const empezar = new Date(prometida.getTime() - minutos * MINUTO);
-    principal = `Para ${diaDe(prometida, hoy)} a las ${horaDe(prometida)}`;
+    principal = `Para ${diaDe(prometida, hoy)} a ${laHora(prometida)}`;
     prisa = ahora >= empezar.getTime();
-    detalle = prisa ? "Ya toca empezarlo" : `Empieza a las ${horaDe(empezar)}`;
+    detalle = prisa ? "Ya toca empezarlo" : `Empieza a ${laHora(empezar)}`;
   } else if (p.estado === "preparando" && prometida) {
     const falta = prometida.getTime() - ahora;
-    principal = `Para las ${horaDe(prometida)}`;
+    principal = `Para ${laHora(prometida)}`;
     prisa = falta < 0;
     detalle = Math.abs(falta) < MINUTO ? "Ya es hora" : prisa ? `Va ${min(-falta)} tarde` : `Faltan ${min(falta)}`;
   } else if (p.estado === "listo" && p.listoEn) {
     principal = "Listo";
-    detalle = `Desde las ${horaDe(new Date(p.listoEn))}`;
+    detalle = `Desde ${laHora(new Date(p.listoEn))}`;
   } else if (p.estado === "en_camino" && p.enCaminoEn) {
     principal = "En camino";
-    detalle = `Salió a las ${horaDe(new Date(p.enCaminoEn))}`;
+    detalle = `Salió a ${laHora(new Date(p.enCaminoEn))}`;
   } else {
     principal = "Cancelado";
   }
@@ -265,7 +265,7 @@ function Aceptar({ pedido: p, ahora, tienda, ocupado, mover }: Omit<Props, "canc
         </div>
       )}
       <button type="submit" className="boton" aria-disabled={ocupado}>
-        {ocupado ? "Aceptando…" : `Aceptar para las ${horaDe(cuando)}`}
+        {ocupado ? "Aceptando…" : `Aceptar para ${laHora(cuando)}`}
       </button>
     </form>
   );

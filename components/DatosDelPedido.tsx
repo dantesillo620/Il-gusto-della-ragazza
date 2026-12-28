@@ -5,7 +5,7 @@ import { useAhora } from "@/lib/ahora";
 import { entregas, type Entrega } from "@/lib/carta";
 import { api, ErrorDeApi, memoria, mensajeDe } from "@/lib/cliente";
 import { formasDePago, pesos, type Pago } from "@/lib/datos";
-import { diaDe, horaDe, MINUTO } from "@/lib/horario";
+import { horaDe, MINUTO } from "@/lib/horario";
 import { usePedido } from "@/lib/pedido";
 import { revisar, type Campo as NombreDeCampo, type Errores, type Solicitud } from "@/lib/solicitud";
 import { disponibilidad, horaValida, type Tienda } from "@/lib/tienda";
@@ -37,7 +37,7 @@ export function DatosDelPedido({ oculto, nota, alEnviar }: { oculto: boolean; no
   const [enviando, enviar] = useTransition();
 
   const d = disponibilidad(tienda, ahora);
-  if (!d.recibe) return oculto ? null : <SinPedidos motivo={d.motivo} />;
+  if (!d.recibe) return oculto ? null : <SinPedidos motivo={d.motivo} tienda={tienda} ahora={ahora} />;
 
   // El dueño pudo cambiar algo desde la última vez.
   const opciones = entregas.filter((e) => e.id !== "domicilio" || tienda.domicilio);
@@ -142,7 +142,7 @@ export function DatosDelPedido({ oculto, nota, alEnviar }: { oculto: boolean; no
       )}
       {para && (
         <div className="campo">
-          <label htmlFor="para">{d.inmediato ? "¿A qué hora?" : `¿A qué hora, ${diaDe(d.horas[0], ahora)}?`}</label>
+          <label htmlFor="para">¿A qué hora?</label>
           <select id="para" name="para" value={para} onChange={(e) => setHora(e.target.value)} aria-invalid={Boolean(errores.para)} aria-describedby={errores.para ? "e-para" : undefined}>
             {!horas.includes(para) && (
               <option value={para} disabled={!vigente}>
