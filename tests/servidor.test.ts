@@ -5,10 +5,10 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { avisarCliente, avisarPanel, llavePublica, suscribirCliente, suscribirPanel, suscripcionValida } from "@/lib/servidor/avisos";
 import { ejecutar, fila, filas } from "@/lib/servidor/bd";
 import { intentosDe, anotarIntento } from "@/lib/servidor/limites";
-import { avisoDePedido, avisoParaCliente, cambiarHora, cancelarComoCliente, crearPedido, moverPedido, pedidoDelCliente, pedidosDelDia, pedidosEnCurso, pedidosSinAtender, ponerAlDia } from "@/lib/servidor/pedidos";
+import { avisoDePedido, avisoParaCliente, cambiarHora, cancelarComoCliente, corregirPedido, crearPedido, moverPedido, pedidoDelCliente, pedidosDelDia, pedidosEnCurso, pedidosSinAtender, ponerAlDia, registrarPedido } from "@/lib/servidor/pedidos";
 import { cifrarClave, claveCorrecta, claveGuardada, enlaceVigente, equipos, estrenarClave, huella } from "@/lib/servidor/sesion";
 import { ajustarTienda, consultarTienda } from "@/lib/servidor/tienda";
-import { revisar, type Solicitud } from "@/lib/solicitud";
+import { revisar, revisarRegistro, type Registro, type Solicitud } from "@/lib/solicitud";
 import { tiendaApagada, type Tienda } from "@/lib/tienda";
 
 const jueves = new Date("2026-12-31T19:07:00-06:00");
@@ -156,6 +156,86 @@ describe("pedidos", () => {
     assert.equal(quedo[viejo.numero].telefono, null);
     assert.ok(quedo[nuevo.numero].telefono);
     assert.ok((await pedidosEnCurso()).some((p) => p.numero === futuro.numero));
+  });
+});
+
+describe("pedidos que registra la pizzería", () => {
+  const registro = (cambios: Partial<Registro> = {}) => {
+    const { pedido, errores } = revisarRegistro(
+      { intento: randomUUID(), renglones: [{ clave: "casa:hawaiana", cantidad: 1 }], subtotal: 220, entrega: "llevar", para: null, minutos: 20, pago: "efectivo", ...cambios },
+      jueves,
+    );
+    assert.deepEqual(errores, undefined);
+    return pedido!;
+  };
+  const registrar = (cambios?: Partial<Registro>) => registrarPedido(registro(cambios), jueves);
+  const cuantos = async () => (await fila<{ n: number }>("select count(*) as n from pedidos"))!.n;
+
+  it("entra directo a preparación, con su hora y sin esperar respuesta", async () => {
+    const p = await registrar();
+    assert.equal(p.origen, "panel");
+    assert.equal(p.estado, "preparando");
+    assert.equal(p.nombre, "Mostrador");
+    assert.equal(p.listaA, new Date("2026-12-31T19:30:00-06:00").toISOString());
+    assert.equal(p.aceptadoEn, jueves.toISOString());
+    assert.ok((await pedidosEnCurso()).some((x) => x.numero === p.numero));
+    assert.equal((await crear()).origen, "pagina");
+  });
+
+  it("si es para más tarde queda apartado, y a domicilio suma el envío que escribieron", async () => {
+    const para = new Date("2027-01-02T20:00:00-06:00").toISOString();
+    const p = await registrar({ para, entrega: "domicilio", direccion: "Matamoros 87", envio: 55, telefono: "343 555 0101" });
+    assert.deepEqual([p.estado, p.para, p.listaA, p.envio, p.telefono], ["aceptado", para, para, 55, "3435550101"]);
+    assert.equal((await moverPedido(p.numero, "empezar", {}, jueves)).estado, "preparando");
+  });
+
+  it("lo que ya se entregó cuenta en el día sin pasar por la cocina, y se puede regresar", async () => {
+    const p = await registrar({ entregado: true, entrega: "domicilio", direccion: "Matamoros 87", envio: 40 });
+    assert.deepEqual([p.estado, p.terminadoEn, p.enCaminoEn], ["entregado", jueves.toISOString(), jueves.toISOString()]);
+    assert.ok((await pedidosDelDia("2026-12-31")).some((x) => x.numero === p.numero));
+    assert.equal((await moverPedido(p.numero, "regresar", {}, jueves)).estado, "en_camino");
+  });
+
+  it("si se repite el envío actualiza el mismo pedido en lugar de duplicarlo", async () => {
+    const intento = randomUUID();
+    const todos = await Promise.all(Array.from({ length: 5 }, () => registrar({ intento })));
+    assert.equal(new Set(todos.map((p) => p.numero)).size, 1);
+    const otra = await registrar({ intento, renglones: [{ clave: "casa:hawaiana", cantidad: 1 }, { clave: "bebida:refresco", cantidad: 2 }], subtotal: 270 });
+    assert.deepEqual([otra.numero, otra.subtotal, await cuantos()], [todos[0].numero, 270, 1]);
+    // Si mientras tanto avanzó, no lo regresa.
+    await moverPedido(otra.numero, "lista", {}, jueves);
+    assert.deepEqual([(await registrar({ intento })).estado, (await registrar({ intento })).subtotal], ["listo", 270]);
+  });
+
+  it("se corrige sin moverlo de donde va", async () => {
+    const p = await moverPedido((await registrar()).numero, "lista", {}, jueves);
+    const c = await corregirPedido(p, registro({ entrega: "aqui", nombre: "Mesa 3", renglones: [{ clave: "otra:260:Mitad y mitad", cantidad: 1 }], subtotal: 260, pago: "tarjeta" }), jueves);
+    assert.deepEqual([c.numero, c.estado, c.nombre, c.entrega, c.subtotal, c.pago, c.listaA], [p.numero, "listo", "Mesa 3", "aqui", 260, "tarjeta", p.listaA]);
+  });
+
+  it("a un apartado también se le cambia la hora", async () => {
+    const [ocho, nueve] = ["20", "21"].map((h) => new Date(`2026-12-31T${h}:00:00-06:00`).toISOString());
+    const p = await registrar({ para: ocho });
+    const c = await corregirPedido(p, registro({ para: nueve }), jueves);
+    assert.deepEqual([c.estado, c.para, c.listaA], ["aceptado", nueve, nueve]);
+  });
+
+  it("no corrige lo que mandó un cliente, lo entregado ni lo que otro equipo ya movió", async () => {
+    const delCliente = await moverPedido((await crear()).numero, "aceptar", { minutos: 30 }, jueves);
+    await assert.rejects(corregirPedido(delCliente, registro(), jueves), falla(409));
+    const p = await registrar();
+    const listo = await moverPedido(p.numero, "lista", {}, jueves);
+    await assert.rejects(corregirPedido(p, registro(), jueves), falla(409));
+    await assert.rejects(corregirPedido(await moverPedido(listo.numero, "entregar", {}, jueves), registro(), jueves), falla(409));
+    assert.equal((await fila<{ subtotal: number }>("select subtotal from pedidos where id = $1", [delCliente.numero]))!.subtotal, 560);
+  });
+
+  it("a los 90 días también borra los datos de quien no dejó teléfono", async () => {
+    const p = await registrar({ nombre: "Don Chuy", entrega: "domicilio", direccion: "Matamoros 87", envio: 40, nota: "Tocar fuerte" });
+    await ejecutar("update pedidos set creado_en = now() - interval '91 days'");
+    await ponerAlDia(Date.now() + 60 * 60_000);
+    const f = await fila<Record<string, unknown>>("select nombre, direccion, nota, subtotal from pedidos where id = $1", [p.numero]);
+    assert.deepEqual(f, { nombre: "Cliente", direccion: null, nota: null, subtotal: 220 });
   });
 });
 

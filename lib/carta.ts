@@ -13,6 +13,8 @@ export const entregas: { id: Entrega; nombre: string }[] = [
 export const nombreDeEntrega = (id: Entrega) => entregas.find((e) => e.id === id)!.nombre;
 
 export const maxPorRenglon = 20;
+/** La pizzería puede registrar encargos grandes; la página no los acepta sin hablar antes. */
+export const maxPorRenglonEnPanel = 99;
 
 /** Los ingredientes que nombra una clave, para dibujar la pizza. null si no es pizza. */
 export function ingredientesDe(clave: string): { lleva: Ingrediente[]; quesoExtra: boolean } | null {
@@ -52,6 +54,15 @@ export function articulo(clave: string): Articulo | null {
     };
   }
   return null;
+}
+
+/** Algo que no está en el menú: la pizzería escribe qué es y cuánto cuesta al registrar un pedido. */
+export const claveLibre = (nombre: string, precio: number) => `otra:${precio}:${nombre}`;
+
+/** Aparte de `articulo` a propósito: aquí el precio viene en la clave, así que solo se usa con lo que manda el panel. */
+export function articuloLibre(clave: string): Articulo | null {
+  const [, precio, nombre] = /^otra:([1-9]\d{0,4}):(.{2,60})$/.exec(clave) ?? [];
+  return nombre ? { clave, nombre, precio: Number(precio) } : null;
 }
 
 export const claveArmada = (lleva: readonly Ingrediente[], quesoExtra: boolean) => {

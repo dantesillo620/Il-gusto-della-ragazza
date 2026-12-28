@@ -1,15 +1,16 @@
 "use client";
 
-import { startTransition, useEffect, useRef, useState, ViewTransition } from "react";
+import { Activity, startTransition, useEffect, useRef, useState, ViewTransition } from "react";
 import { useReloj } from "@/lib/ahora";
 import { registrarAvisos, permiso, useSoporte } from "@/lib/avisos";
 import { api, ErrorDeApi, mensajeDe } from "@/lib/cliente";
 import { alHacer, terminado, type Accion, type EstadoPedido, type PedidoPanel } from "@/lib/estados";
-import { estadoEn, MINUTO, modoVigente } from "@/lib/horario";
+import { cuandoEs, estadoEn, MINUTO, modoVigente } from "@/lib/horario";
 import { usePreferencias } from "@/lib/preferencias";
 import { useSondeo } from "@/lib/sondeo";
 import { disponibilidad, type Tienda } from "@/lib/tienda";
 import { despertarTimbre, usePantallaEncendida, useTimbre } from "@/lib/timbre";
+import { Icono } from "../Iconos";
 import { Logo } from "../Logo";
 import { Ajustes } from "./Ajustes";
 import { ActivarAvisos } from "./ActivarAvisos";
@@ -17,12 +18,20 @@ import { CancelarPedido } from "./Cancelar";
 import { Comanda, type Mover } from "./Comanda";
 import { Historial } from "./Historial";
 import { hastaCuando, ModoDeLaTienda } from "./Modo";
+import { Registrar } from "./Registrar";
 
-const grupos: { id: string; titulo: string; estados: EstadoPedido[]; vacio: string }[] = [
-  { id: "nuevos", titulo: "Por contestar", estados: ["nuevo", "cancelado"], vacio: "Nadie está esperando respuesta." },
-  { id: "cocina", titulo: "En preparación", estados: ["preparando"], vacio: "Nada en el horno." },
-  { id: "listos", titulo: "Listos", estados: ["listo", "en_camino"], vacio: "Nada por entregar." },
-  { id: "despues", titulo: "Para más tarde", estados: ["aceptado"], vacio: "Nada apartado." },
+type Grupo = { id: string; titulo: string; estados: EstadoPedido[]; vacio: string };
+
+/** Lo que espera de un lado; lo que ya se está haciendo, del otro. Con la tablet acostada, el segundo lado se parte en dos columnas. */
+const lados: Grupo[][] = [
+  [
+    { id: "nuevos", titulo: "Por contestar", estados: ["nuevo", "cancelado"], vacio: "Nadie está esperando respuesta." },
+    { id: "despues", titulo: "Para más tarde", estados: ["aceptado"], vacio: "Nada apartado." },
+  ],
+  [
+    { id: "cocina", titulo: "En preparación", estados: ["preparando"], vacio: "Nada en el horno." },
+    { id: "listos", titulo: "Listos", estados: ["listo", "en_camino"], vacio: "Nada por entregar." },
+  ],
 ];
 
 const vistas = [
@@ -52,12 +61,17 @@ export function alFallar(e: unknown) {
   return mensajeDe(e);
 }
 
-export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; tienda: Tienda; ahora: number }; llave: string }) {
+export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; tienda: Tienda; ahora: number; version: string }; llave: string }) {
   const [pedidos, setPedidos] = useState(inicial.pedidos);
   const [tienda, setTienda] = useState(inicial.tienda);
   const [ahora, ajustarReloj] = useReloj(inicial.ahora);
-  const [vista, setVista] = useState<(typeof vistas)[number][0]>("pedidos");
+  const [vista, setVista] = useState<(typeof vistas)[number][0] | "registrar">("pedidos");
+  const [corrigiendo, setCorrigiendo] = useState<PedidoPanel | null>(null);
+  /** Cada pedido que se registra empieza en blanco. */
+  const [borrador, setBorrador] = useState(0);
   const [sinConexion, setSinConexion] = useState(false);
+  /** Una tablet siempre encendida nunca vuelve a cargar la página: hay que decirle que ya salió otra. */
+  const [hayOtra, setHayOtra] = useState(false);
   const [ocupados, setOcupados] = useState<number[]>([]);
   const [cancelando, setCancelando] = useState<PedidoPanel | null>(null);
   const [nota, setNota] = useState<{ texto: string; deshacer?: PedidoPanel } | null>(null);
@@ -65,6 +79,8 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
   const [vistos, setVistos] = useState<number[]>([]);
   const [despierto, setDespierto] = useState(false);
   const cambios = useRef(0);
+  /** El intento del último registro que se quedó sin respuesta. */
+  const perdido = useRef<string | null>(null);
   const prefiere = usePreferencias();
   const soporte = useSoporte();
 
@@ -76,12 +92,32 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
   const llaman = visibles.filter((p) => (p.estado === "nuevo" || p.estado === "cancelado") && !vistos.includes(p.numero));
   const hayMovimiento = estado.abierto || visibles.some((p) => !p.para || Date.parse(p.para) - ahora < 120 * MINUTO);
 
+  const irA = (v: typeof vista, corregir: PedidoPanel | null = null) => {
+    setVista(v);
+    setCorrigiendo(corregir);
+    // El aviso de lo último que se hizo taparía las teclas.
+    if (v === "registrar") setNota(null);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+
+  const alRegistrar = (p: PedidoPanel) => {
+    cambios.current++;
+    perdido.current = null;
+    startTransition(() => setPedidos((l) => [...l.filter((x) => x.numero !== p.numero), p]));
+    setBorrador((n) => n + 1);
+    setNota({ texto: `El pedido ${p.numero} quedó registrado ${p.estado === "entregado" ? "como entregado." : `para ${cuandoEs(new Date(p.listaA!), new Date(ahora))}`}` });
+    if (vista === "registrar" && !corrigiendo) irA("pedidos");
+  };
+
   const consultar = async () => {
     const version = cambios.current;
     try {
       const r = await api<typeof inicial>("panel/pedidos");
       setSinConexion(false);
+      setHayOtra(r.version !== inicial.version);
       ajustarReloj(r.ahora);
+      const rescatado = r.pedidos.find((p) => p.intento === perdido.current);
+      if (rescatado) return alRegistrar(rescatado);
       // Si mientras tanto se movió un pedido desde aquí, esta respuesta ya es vieja.
       if (version !== cambios.current) return;
       setTienda(r.tienda);
@@ -129,11 +165,6 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
     setTienda(t);
   };
 
-  const irA = (v: typeof vista) => {
-    setVista(v);
-    window.scrollTo({ top: 0, behavior: "instant" });
-  };
-
   const reemplazar = (p: PedidoPanel) => startTransition(() => setPedidos((l) => l.map((x) => (x.numero === p.numero ? p : x))));
 
   const mover: Mover = async (p, accion, datos) => {
@@ -154,6 +185,13 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
     setOcupados((l) => l.filter((n) => n !== p.numero));
   };
 
+  const alCorregir = (p: PedidoPanel) => {
+    cambios.current++;
+    reemplazar(p);
+    setNota({ texto: `Corregiste el pedido ${p.numero}.` });
+    irA("pedidos");
+  };
+
   const callar = () => setVistos((l) => [...l, ...llaman.map((p) => p.numero)]);
 
   return (
@@ -168,6 +206,10 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
               {id === "pedidos" && nuevos.length > 0 && <span className="panel-cuenta">{nuevos.length}</span>}
             </button>
           ))}
+          <button type="button" className="panel-nuevo" aria-current={vista === "registrar" ? "page" : undefined} onClick={() => irA("registrar")}>
+            <Icono de="mas" />
+            <span>Nuevo pedido</span>
+          </button>
         </nav>
       </header>
 
@@ -176,6 +218,14 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
           <p className="franja" data-tono="mal" role="alert">
             Sin conexión. Los pedidos nuevos no aparecen hasta que regrese el internet.
           </p>
+        )}
+        {hayOtra && (
+          <div className="franja">
+            <p>Hay una versión nueva del panel.</p>
+            <button type="button" className="boton-texto" onClick={() => location.reload()}>
+              Actualizar
+            </button>
+          </div>
         )}
         {enPausa && (
           <div className="franja" data-tono="ojo">
@@ -208,36 +258,40 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
         {vista === "pedidos" &&
           (visibles.length ? (
             <div className="tablero">
-              {grupos.map((g) => {
-                const suyos = visibles.filter((p) => g.estados.includes(p.estado)).sort((a, b) => orden(a) - orden(b));
-                return (
-                  <section key={g.id} className="tablero-grupo" data-grupo={g.id} data-vacio={!suyos.length || undefined} aria-labelledby={`t-${g.id}`}>
-                    <h2 id={`t-${g.id}`}>
-                      {g.titulo} <span>{suyos.filter((p) => p.estado !== "cancelado").length || ""}</span>
-                    </h2>
-                    {suyos.length === 0 && <p>{g.vacio}</p>}
-                    {suyos.map((p) => (
-                      <ViewTransition key={p.numero} name={`comanda-${p.numero}`}>
-                        <div>
-                          <Comanda pedido={p} ahora={ahora} tienda={tienda} ocupado={ocupados.includes(p.numero)} mover={mover} cancelar={setCancelando} />
-                          {p.estado === "cancelado" && (
-                            <button type="button" className="boton-texto comanda-enterado" onClick={() => setVistos((l) => [...l, p.numero])}>
-                              Enterado
-                            </button>
-                          )}
-                        </div>
-                      </ViewTransition>
-                    ))}
-                  </section>
-                );
-              })}
+              {lados.map((grupos) => (
+                <div key={grupos[0].id} className="tablero-lado">
+                  {grupos.map((g) => {
+                    const suyos = visibles.filter((p) => g.estados.includes(p.estado)).sort((a, b) => orden(a) - orden(b));
+                    return (
+                      <section key={g.id} className="tablero-grupo" data-grupo={g.id} data-vacio={!suyos.length || undefined} aria-labelledby={`t-${g.id}`}>
+                        <h2 id={`t-${g.id}`}>
+                          {g.titulo} <span>{suyos.filter((p) => p.estado !== "cancelado").length || ""}</span>
+                        </h2>
+                        {suyos.length === 0 && <p>{g.vacio}</p>}
+                        {suyos.map((p) => (
+                          <ViewTransition key={p.numero} name={`comanda-${p.numero}`}>
+                            <div>
+                              <Comanda pedido={p} ahora={ahora} tienda={tienda} ocupado={ocupados.includes(p.numero)} mover={mover} corregir={(x) => irA("registrar", x)} cancelar={setCancelando} />
+                              {p.estado === "cancelado" && (
+                                <button type="button" className="boton-texto comanda-enterado" onClick={() => setVistos((l) => [...l, p.numero])}>
+                                  Enterado
+                                </button>
+                              )}
+                            </div>
+                          </ViewTransition>
+                        ))}
+                      </section>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           ) : (
             <div className="panel-vacio">
               <h2>{estado.abierto ? "Sin pedidos por ahora" : estado.texto}</h2>
               <p>
                 {estado.abierto
-                  ? "Cuando entre uno va a sonar el timbre y aparecerá aquí. No hace falta actualizar la página."
+                  ? "Cuando entre uno por la página va a sonar el timbre y aparecerá aquí. Los que hagan en persona o por teléfono los registras tú en «Nuevo pedido»."
                   : recibe
                     ? "La página ya recibe pedidos para hoy. Cuando entre uno aparecerá aquí."
                     : "Mientras tanto, la página no recibe pedidos. Si hoy van a atender, toca «Cambiar» y escoge «Abierto ahora»."}
@@ -249,6 +303,26 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
               )}
             </div>
           ))}
+        {vista === "registrar" && corrigiendo && (
+          <Registrar key={`corregir-${corrigiendo.numero}`} tienda={tienda} ahora={new Date(ahora)} pedido={corrigiendo} alGuardar={alCorregir} alSalir={() => irA("pedidos")} />
+        )}
+        {/* Si a medio registrar hay que contestar otro pedido, lo que se llevaba no se pierde. */}
+        <Activity mode={vista === "registrar" && !corrigiendo ? "visible" : "hidden"}>
+          <Registrar
+            key={borrador}
+            tienda={tienda}
+            ahora={new Date(ahora)}
+            alGuardar={alRegistrar}
+            alPerderse={(intento) => {
+              perdido.current = intento;
+            }}
+            alSalir={() => {
+              // Si el que se perdió sí llegó, aparecerá en el tablero sin tocar el que empiecen ahora.
+              perdido.current = null;
+              setBorrador(borrador + 1);
+            }}
+          />
+        </Activity>
         {vista === "historial" && <Historial ahora={ahora} alRegresar={consultar} />}
         {vista === "ajustes" && <Ajustes tienda={tienda} ahora={new Date(ahora)} pedidos={pedidos} llave={llave} soporte={soporte} alCambiar={cambiarTienda} />}
       </main>

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { acomodo } from "@/lib/acomodo";
 import type { Ingrediente } from "@/lib/datos";
 
@@ -204,7 +205,8 @@ export function IngredientesSVG() {
   );
 }
 
-export function PizzaDibujada({
+/** Son decenas de piezas por pizza: mientras lleve lo mismo no se vuelve a calcular. */
+export const PizzaDibujada = memo(function PizzaDibujada({
   lleva,
   quesoExtra = false,
   animar = false,
@@ -247,7 +249,7 @@ export function PizzaDibujada({
         ))}
     </svg>
   );
-}
+});
 
 export function IconoIngrediente({ id }: { id: Ingrediente }) {
   return (

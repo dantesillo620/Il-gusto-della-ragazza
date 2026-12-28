@@ -1,6 +1,6 @@
 # Il gusto della ragazza
 
-Sitio web de la pizzería Il gusto della ragazza, en Tapalpa, Jalisco. El cliente pide en la página y sigue su pedido; la pizzería lo recibe en su propio panel. Es una propuesta: mientras no se apruebe, los buscadores no la indexan.
+Sitio web de la pizzería Il gusto della ragazza, en Tapalpa, Jalisco. El cliente pide en la página y sigue su pedido; la pizzería lo recibe en su propio panel, donde también registra lo que le piden en persona o por teléfono. Es una propuesta: mientras no se apruebe, los buscadores no la indexan.
 
 ## Trabajar en local
 
@@ -36,6 +36,10 @@ Hasta que alguien crea la contraseña, la página no recibe pedidos en línea y 
 
 **Cuándo se puede pedir.** Solo para el mismo día y solo si ese día abren: desde la medianoche hasta la hora de cerrar. En un día cerrado no se recibe nada, ni siquiera para otra fecha. En «Ajustes» hay un calendario para bloquear un día, abrir uno en el que normalmente cierran o cambiarle las horas; la página lo anuncia junto al horario dos semanas antes. Los festivos que suelen cambiar el horario salen con un «?» hasta que alguien contesta si abren. La regla está en `lib/tienda.ts`.
 
+**Registrar lo que no llegó por la página.** En «Nuevo pedido» se tocan los productos y el botón de abajo; el nombre, el teléfono y lo demás son opcionales. Entra directo a preparación, sin timbre. También se puede apartar para otro día en que abran o apuntar como ya entregado, para que la venta cuente en el historial. Funciona aunque la página esté cerrada o en pausa. Lo que no está en el menú va en «Otra cosa», con su precio. Un pedido registrado aquí se puede corregir mientras no salga; el que mandó un cliente, no, porque ya vio su total.
+
+**En una tablet.** El panel está hecho para vivir en una, acostada o parada. Conviene agregarlo a la pantalla de inicio desde Chrome o Safari, dejarla conectada a la corriente y con volumen. Mientras estén abiertos no se apaga la pantalla. Después de abrirlo hay que tocarlo una vez para que el timbre pueda sonar. Cuando se publica una versión nueva, el panel lo avisa con un botón para actualizar.
+
 **El recorrido de un pedido** está en `lib/estados.ts`:
 
 ```
@@ -50,7 +54,8 @@ nuevo → en preparación → listo → en camino → entregado
 ## Cómo está hecho
 
 - La base de datos es Postgres. Los cambios a su estructura van en `bd/`, en archivos numerados que se aplican solos antes de cada `dev` y de cada `build`. Un archivo ya publicado no se edita: se agrega otro.
-- Los precios, el horario y los datos se revisan con las mismas reglas en el navegador y en el servidor (`lib/solicitud.ts`). El servidor es el que manda.
+- Los precios, el horario y los datos se revisan con las mismas reglas en el navegador y en el servidor (`lib/solicitud.ts`). El servidor es el que manda. Escribir un precio a mano solo se puede desde el panel, con la sesión abierta.
+- Reintentar no duplica un pedido: cada uno lleva su propio número de intento. Si se pierde la conexión justo al registrarlo, el panel lo reconoce en cuanto regresa.
 - El panel y la página del pedido preguntan cada pocos segundos si hay cambios. Fuera de horario y sin pedidos casi no preguntan, para que la base descanse.
 - Las notificaciones usan el estándar Web Push, sin servicios de pago. Sus llaves se crean solas y viven en la base.
 - Una tarea diaria (`schedules` en `vercel.json`) cierra los pedidos que quedaron abiertos y borra los datos personales a los 90 días.

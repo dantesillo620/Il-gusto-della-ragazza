@@ -1,5 +1,6 @@
-import { articulo, entregas, maxPorRenglon, piezasDe, totalDe, type Entrega, type Renglon } from "./carta";
+import { articulo, articuloLibre, entregas, maxPorRenglon, maxPorRenglonEnPanel, piezasDe, totalDe, type Articulo, type Entrega, type Renglon } from "./carta";
 import { enLinea, formasDePago, type Pago } from "./datos";
+import { dentroDe, MINUTO } from "./horario";
 import { disponibilidad, horaValida, type Tienda } from "./tienda";
 
 /** Lo que manda la página al pedir. Se revisa igual en el navegador, para ayudar, y en el servidor, para estar seguros. */
@@ -20,7 +21,7 @@ export type Solicitud = {
   nota: string;
 };
 
-export type Campo = "nombre" | "telefono" | "direccion" | "para" | "entrega" | "pago" | "pagaCon" | "pedido";
+export type Campo = "nombre" | "telefono" | "direccion" | "envio" | "para" | "entrega" | "pago" | "pagaCon" | "pedido";
 export type Errores = Partial<Record<Campo, string>>;
 
 export type PedidoRevisado = Omit<Solicitud, "renglones" | "para" | "direccion" | "referencias" | "nota"> & {
@@ -55,6 +56,22 @@ const texto = (v: unknown, max: number) =>
 
 const numeroEntre = (v: unknown, min: number, max: number) => (typeof v === "number" && v >= min && v <= max ? v : null);
 
+const enteroEntre = (v: unknown, min: number, max: number) => (Number.isInteger(v) ? numeroEntre(v, min, max) : null);
+
+const objeto = (v: unknown) => (typeof v === "object" && v ? v : {}) as Record<string, unknown>;
+
+/** Traduce las claves recibidas a renglones con su precio de hoy, o null si alguna no existe. */
+function leerRenglones(entrada: unknown, buscar: (clave: string) => Articulo | null, maximo: number): Renglon[] | null {
+  const renglones: Renglon[] = [];
+  for (const r of (Array.isArray(entrada) ? entrada.slice(0, 60) : []) as { clave?: unknown; cantidad?: unknown }[]) {
+    const base = typeof r?.clave === "string" ? buscar(r.clave) : null;
+    const cantidad = enteroEntre(Number(r?.cantidad), 1, maximo);
+    if (!base || !cantidad) return null;
+    renglones.push({ ...base, cantidad });
+  }
+  return renglones;
+}
+
 export const esIntento = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 
 export function revisar(
@@ -62,26 +79,16 @@ export function revisar(
   tienda: Tienda,
   ahora: Date,
 ): { pedido: PedidoRevisado; errores?: undefined } | { errores: Errores; pedido?: undefined } {
-  const s = (typeof entrada === "object" && entrada ? entrada : {}) as Record<string, unknown>;
+  const s = objeto(entrada);
   const errores: Errores = {};
 
-  const pedidos = Array.isArray(s.renglones) ? s.renglones.slice(0, 60) : [];
-  const renglones: Renglon[] = [];
-  for (const r of pedidos as { clave?: unknown; cantidad?: unknown }[]) {
-    const base = typeof r?.clave === "string" ? articulo(r.clave) : null;
-    const cantidad = Number(r?.cantidad);
-    if (!base || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > maxPorRenglon) {
-      errores.pedido = "Algo de tu pedido ya no está en el menú. Actualiza la página para verlo como está hoy.";
-      break;
-    }
-    renglones.push({ ...base, cantidad });
-  }
-  if (!errores.pedido) {
-    if (!renglones.length) errores.pedido = "Tu pedido está vacío.";
-    else if (piezasDe(renglones) > enLinea.maxPiezas) errores.pedido = "Es un pedido muy grande. Llámanos para ponernos de acuerdo.";
-    else if (totalDe(renglones) !== s.subtotal) errores.pedido = "Los precios cambiaron. Actualiza la página para ver tu total de hoy.";
-    else if (!esIntento(s.intento)) errores.pedido = "No se pudo leer tu pedido. Actualiza la página e intenta de nuevo.";
-  }
+  const leidos = leerRenglones(s.renglones, articulo, maxPorRenglon);
+  const renglones = leidos ?? [];
+  if (!leidos) errores.pedido = "Algo de tu pedido ya no está en el menú. Actualiza la página para verlo como está hoy.";
+  else if (!renglones.length) errores.pedido = "Tu pedido está vacío.";
+  else if (piezasDe(renglones) > enLinea.maxPiezas) errores.pedido = "Es un pedido muy grande. Llámanos para ponernos de acuerdo.";
+  else if (totalDe(renglones) !== s.subtotal) errores.pedido = "Los precios cambiaron. Actualiza la página para ver tu total de hoy.";
+  else if (!esIntento(s.intento)) errores.pedido = "No se pudo leer tu pedido. Actualiza la página e intenta de nuevo.";
 
   const entrega = entregas.find((e) => e.id === s.entrega)?.id;
   if (!entrega) errores.entrega = "Escoge cómo la quieres.";
@@ -131,6 +138,112 @@ export function revisar(
       direccion: direccion || null,
       referencias: (domicilio && texto(s.referencias, 160)) || null,
       ubicacion: domicilio && lat !== null && lng !== null ? { lat, lng } : null,
+      pago: pago!,
+      pagaCon,
+      nota: texto(s.nota, 280) || null,
+    },
+  };
+}
+
+/* ---------- Lo que registra la pizzería ---------- */
+
+/** Un pedido hecho en persona o por teléfono, como lo manda el panel. */
+export type Registro = Omit<Solicitud, "ubicacion"> & {
+  envio: number | null;
+  /** En cuánto estará, si es para ahora. */
+  minutos: number;
+  /** Ya se lo llevaron: no pasa por la cocina, solo se apunta la venta. */
+  entregado: boolean;
+};
+
+export type RegistroRevisado = Omit<PedidoRevisado, "telefono"> & {
+  telefono: string | null;
+  envio: number;
+  estado: "aceptado" | "preparando" | "entregado";
+  listaA: Date;
+};
+
+/** Cómo se llama un pedido cuando no preguntaron el nombre. */
+export const sinNombre = "Mostrador";
+
+/** Limpio tal como se va a guardar: así el panel arma la misma clave que el servidor va a aceptar. */
+export const textoLibre = (v: unknown) => texto(v, 60);
+
+/** El pedido que se está corrigiendo, como estaba. */
+type Anterior = { para: string | null; renglones: Renglon[] };
+
+/** Lo que ya llevaba el pedido conserva el precio que se le dijo al cliente; lo demás, al de hoy. */
+export function articuloDelPanel(clave: string, antes?: Anterior | null): Articulo | null {
+  const deAntes = antes?.renglones.find((r) => r.clave === clave);
+  if (deAntes) return { clave, nombre: deAntes.nombre, detalle: deAntes.detalle, precio: deAntes.precio };
+  const libre = articuloLibre(clave);
+  return libre ? (textoLibre(libre.nombre) === libre.nombre ? libre : null) : articulo(clave);
+}
+
+/** Casi todo es opcional, y no importa si la página está recibiendo pedidos: quien registra tiene al cliente enfrente. */
+export function revisarRegistro(
+  entrada: unknown,
+  ahora: Date,
+  antes: Anterior | null = null,
+): { pedido: RegistroRevisado; errores?: undefined } | { errores: Errores; pedido?: undefined } {
+  const s = objeto(entrada);
+  const errores: Errores = {};
+
+  const leidos = leerRenglones(s.renglones, (clave) => articuloDelPanel(clave, antes), maxPorRenglonEnPanel);
+  const renglones = leidos ?? [];
+  if (!leidos) errores.pedido = "Algo de este pedido ya no está en el menú. Actualiza el panel.";
+  else if (!renglones.length) errores.pedido = "Todavía no lleva nada. Toca lo que pidió.";
+  else if (totalDe(renglones) !== s.subtotal) errores.pedido = "Los precios cambiaron. Actualiza el panel para ver los de hoy.";
+  else if (!esIntento(s.intento)) errores.pedido = "No se pudo leer el pedido. Actualiza el panel e intenta de nuevo.";
+
+  const entrega = entregas.find((e) => e.id === s.entrega)?.id;
+  if (!entrega) errores.entrega = "Escoge cómo la quiere.";
+  const domicilio = entrega === "domicilio";
+
+  const numero = typeof s.telefono === "string" ? s.telefono.slice(0, 40).trim() : "";
+  const telefono = numero ? telefonoLimpio(numero) : null;
+  if (numero && !telefono) errores.telefono = "Son 10 dígitos. Si no lo tienes, déjalo vacío.";
+
+  const direccion = domicilio ? texto(s.direccion, 160) : "";
+  if (domicilio && direccion.length < 5) errores.direccion = "Escribe a dónde se lleva.";
+  const envio = domicilio ? enteroEntre(s.envio, 0, 2000) : 0;
+  if (envio === null) errores.envio = "Escribe cuánto cobras por llevarlo. Si no cobras, pon 0.";
+
+  const entregado = s.entregado === true;
+  const minutos = enteroEntre(s.minutos, 5, 180);
+  const para = entregado || s.para === null || s.para === undefined || s.para === "" ? null : new Date(String(s.para));
+  if (!entregado && !para && minutos === null) errores.para = "Escoge en cuánto estará.";
+  // La hora que ya tenía un pedido apartado se respeta aunque haya pasado: quizá solo le corrigen el nombre.
+  if (para && para.getTime() !== Date.parse(antes?.para ?? "")) {
+    const falta = para.getTime() - ahora.getTime();
+    if (!(falta > 0 && falta < 60 * 24 * 60 * MINUTO)) errores.para = "Esa hora ya no se puede. Escoge otra.";
+  }
+
+  const pago = formasDePago.find((p) => p.id === s.pago)?.id;
+  if (!pago) errores.pago = "Escoge cómo paga.";
+  let pagaCon: number | null = null;
+  if (domicilio && pago === "efectivo" && s.pagaCon !== null && s.pagaCon !== undefined) {
+    pagaCon = enteroEntre(s.pagaCon, 1, 100_000);
+    if (pagaCon === null) errores.pagaCon = "Escribe la cantidad con números.";
+    else if (pagaCon < totalDe(renglones) + (envio ?? 0)) errores.pagaCon = "Es menos que el total.";
+  }
+
+  if (Object.keys(errores).length) return { errores };
+  return {
+    pedido: {
+      intento: (s.intento as string).toLowerCase(),
+      renglones,
+      subtotal: totalDe(renglones),
+      entrega: entrega!,
+      para,
+      estado: entregado ? "entregado" : para ? "aceptado" : "preparando",
+      listaA: entregado ? ahora : (para ?? dentroDe(ahora.getTime(), minutos!)),
+      nombre: texto(s.nombre, 60) || sinNombre,
+      telefono,
+      direccion: direccion || null,
+      referencias: (domicilio && texto(s.referencias, 160)) || null,
+      ubicacion: null,
+      envio: envio!,
       pago: pago!,
       pagaCon,
       nota: texto(s.nota, 280) || null,

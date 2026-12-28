@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ingredientesDe, nombreDeEntrega, resumenDe } from "@/lib/carta";
 import { formasDePago, negocio, pesos } from "@/lib/datos";
-import { alHacer, totalConEnvio, type Accion, type PedidoPanel } from "@/lib/estados";
+import { alHacer, sePuedeCorregir, totalConEnvio, type Accion, type PedidoPanel } from "@/lib/estados";
 import { dentroDe, diaDe, laHora, MINUTO } from "@/lib/horario";
 import { telefonoLegible } from "@/lib/solicitud";
 import type { Tienda } from "@/lib/tienda";
@@ -11,7 +11,7 @@ import { PizzaDibujada } from "../Pizza";
 
 export type Mover = (pedido: PedidoPanel, accion: Accion | "hora", datos?: Record<string, unknown>) => void;
 
-type Props = { pedido: PedidoPanel; ahora: number; tienda: Tienda; ocupado: boolean; mover: Mover; cancelar: (p: PedidoPanel) => void };
+type Props = { pedido: PedidoPanel; ahora: number; tienda: Tienda; ocupado: boolean; mover: Mover; corregir: (p: PedidoPanel) => void; cancelar: (p: PedidoPanel) => void };
 
 const siguiente: Partial<Record<PedidoPanel["estado"], [Accion, string]>> = {
   aceptado: ["empezar", "Empezar a preparar"],
@@ -19,7 +19,7 @@ const siguiente: Partial<Record<PedidoPanel["estado"], [Accion, string]>> = {
   en_camino: ["entregar", "Entregado"],
 };
 
-export function Comanda({ pedido: p, ahora, tienda, ocupado, mover, cancelar }: Props) {
+export function Comanda({ pedido: p, ahora, tienda, ocupado, mover, corregir, cancelar }: Props) {
   const [ajustando, setAjustando] = useState(false);
   const { estado } = p;
   const paraCocinar = estado === "nuevo" || estado === "aceptado" || estado === "preparando";
@@ -42,7 +42,7 @@ export function Comanda({ pedido: p, ahora, tienda, ocupado, mover, cancelar }: 
           <p>El cliente lo canceló. No hay que prepararlo.</p>
         ) : estado === "aceptado" || estado === "preparando" ? (
           <details>
-            <summary>{p.direccion ? "Dirección, teléfono y pago" : "Teléfono y pago"}</summary>
+            <summary>{p.direccion ? (p.telefono ? "Dirección, teléfono y pago" : "Dirección y pago") : p.telefono ? "Teléfono y pago" : "Total y pago"}</summary>
             <Entregar pedido={p} />
           </details>
         ) : (
@@ -79,6 +79,11 @@ export function Comanda({ pedido: p, ahora, tienda, ocupado, mover, cancelar }: 
           {estado === "preparando" && (
             <button type="button" className="boton-texto" aria-expanded={ajustando} onClick={() => setAjustando(!ajustando)}>
               Cambiar hora
+            </button>
+          )}
+          {sePuedeCorregir(p) && (
+            <button type="button" className="boton-texto" onClick={() => corregir(p)}>
+              Corregir
             </button>
           )}
           {alHacer("regresar", p) && (
@@ -211,7 +216,7 @@ export function Entregar({ pedido: p }: { pedido: PedidoPanel }) {
   );
 }
 
-function Aceptar({ pedido: p, ahora, tienda, ocupado, mover }: Omit<Props, "cancelar">) {
+function Aceptar({ pedido: p, ahora, tienda, ocupado, mover }: Omit<Props, "corregir" | "cancelar">) {
   const opciones = [...new Set([20, 30, 45, 60, tienda.minutos])].sort((a, b) => a - b);
   const [minutos, setMinutos] = useState(tienda.minutos);
   const [envio, setEnvio] = useState(String(p.envio ?? ""));

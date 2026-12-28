@@ -616,7 +616,7 @@ h4 {
   font-weight: 700;
 }
 
-.cantidad output {
+.cantidad :is(output, span) {
   padding-top: 0.18em;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

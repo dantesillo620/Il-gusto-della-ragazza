@@ -59,6 +59,24 @@ body:has(.panel, .entrar) {
   background: var(--noche-3);
 }
 
+.panel-cabeza nav .panel-nuevo {
+  margin-left: 0.6rem;
+  padding-left: 1rem;
+  background: var(--coral);
+  color: var(--noche);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.panel-cabeza nav .panel-nuevo[aria-current] {
+  background: var(--blanco);
+}
+
+.panel-nuevo .icono {
+  flex: none;
+  margin-top: -0.2rem;
+}
+
 .panel-cuenta {
   display: grid;
   place-items: center;
@@ -208,34 +226,25 @@ body:has(.panel, .entrar) {
 
 .tablero {
   display: grid;
-  grid-template-areas:
-    "nuevos cocina listos"
-    "despues cocina listos";
-  grid-template-rows: auto 1fr;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0 1.25rem;
   align-items: start;
   padding: 1.1rem var(--lado) 0;
 }
 
+.tablero-lado + .tablero-lado {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: inherit;
+  align-items: start;
+}
+
 .tablero-grupo {
   padding-bottom: 2rem;
 }
 
-.tablero-grupo[data-grupo="nuevos"] {
-  grid-area: nuevos;
-}
-.tablero-grupo[data-grupo="cocina"] {
-  grid-area: cocina;
-}
-.tablero-grupo[data-grupo="listos"] {
-  grid-area: listos;
-}
-.tablero-grupo[data-grupo="despues"] {
-  grid-area: despues;
-}
-
-.tablero-grupo h2 {
+:is(.tablero-grupo, .registrar) h2 {
   font-size: 1.6rem;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -306,6 +315,8 @@ body:has(.panel, .entrar) {
 }
 
 .comanda-tiempo {
+  margin-left: auto;
+  text-wrap: balance;
   display: grid;
   justify-items: end;
   align-content: start;
@@ -427,7 +438,7 @@ body:has(.panel, .entrar) {
   border: 0;
 }
 
-.comanda-minutos legend {
+:is(.comanda-minutos, .registrar-cuando) legend {
   margin-bottom: 0.45rem;
   padding: 0;
   font-weight: 600;
@@ -653,6 +664,382 @@ body:has(.panel, .entrar) {
 .aviso .boton:disabled {
   background: #d3d5df;
   color: #565a70;
+}
+
+/* ---------- Registrar un pedido ----------
+   Pensado para una tablet: a un lado el menú en teclas, al otro la cuenta, que crece como una comanda. */
+
+.registrar {
+  display: grid;
+  gap: 1rem;
+  padding: 0.6rem var(--lado) 0;
+}
+
+.registrar [hidden] {
+  display: none !important;
+}
+
+.registrar-menu > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.registrar-menu > header .boton-texto {
+  flex: none;
+  margin-block: -0.7rem;
+  font-size: 1.0625rem;
+}
+
+.registrar-teclas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11.4rem, 1fr));
+  gap: 0.6rem;
+  margin: 0.7rem 0 1.5rem;
+}
+
+.tecla {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 3.8rem;
+  padding: 0.55rem 0.55rem 0.4rem;
+  border: 0;
+  border-radius: 0.9rem;
+  background: var(--noche-2);
+  color: #c9cde3;
+  font-size: 1.0625rem;
+  line-height: 1.15;
+  text-align: start;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    background-color 160ms,
+    transform 160ms var(--salida);
+}
+
+.tecla:active {
+  transform: scale(0.97);
+}
+
+.tecla strong {
+  display: block;
+  color: var(--blanco);
+  font-size: 1.1875rem;
+  line-height: 1.05;
+}
+
+.tecla svg {
+  flex: none;
+  width: 2.9rem;
+  margin-top: -0.1rem;
+}
+
+.tecla[data-lleva] {
+  background: var(--blanco);
+  color: var(--gris);
+}
+
+.tecla[data-lleva] strong {
+  color: var(--noche);
+}
+
+.tecla-cuantas {
+  position: absolute;
+  top: -0.45rem;
+  right: -0.4rem;
+  display: grid;
+  place-items: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0.2em 0.4em 0;
+  border: 3px solid var(--noche);
+  border-radius: 99px;
+  background: var(--coral);
+  color: var(--noche);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: transform 200ms var(--salida);
+
+  @starting-style {
+    transform: scale(0.6);
+  }
+}
+
+@media (hover: hover) {
+  .tecla:not([data-lleva]):hover {
+    background: var(--noche-3);
+  }
+}
+
+/* La barra que lleva a la cuenta, donde no caben las dos a la vez */
+.registrar-barra {
+  position: sticky;
+  z-index: 2;
+  bottom: calc(4.6rem + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 3.6rem;
+  padding: 0.4rem 1.5rem 0.2rem;
+  border: 0;
+  border-radius: 99px;
+  background: var(--coral);
+  color: var(--noche);
+  font-weight: 700;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.5);
+}
+
+.registrar-barra strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.registrar-cuenta {
+  margin: 0;
+  /* La cabeza del panel está fija: al llegar aquí no debe taparla. */
+  scroll-margin-top: calc(4.8rem + env(safe-area-inset-top));
+}
+
+.registrar-banda {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem 1.1rem 1rem;
+  background: var(--banda);
+  transition: background-color 200ms;
+}
+
+.registrar-banda .opciones {
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.registrar-banda .opciones span {
+  padding-inline: 0.2rem;
+  box-shadow: inset 0 0 0 2px rgb(13 18 40 / 0.55);
+}
+
+.registrar-par {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.registrar .campo {
+  align-content: start;
+  margin: 0;
+}
+
+.registrar .campo label {
+  margin-bottom: 0.35rem;
+  font-size: 1.0625rem;
+}
+
+.registrar .campo :is(input, select) {
+  min-height: 3rem;
+  padding: 0.6rem 0.8rem 0.35rem;
+}
+
+.registrar .campo select {
+  padding-right: 2.2rem;
+  background-position-x: right 0.8rem;
+}
+
+.registrar-domicilio {
+  display: grid;
+  gap: 0.75rem;
+}
+
+:is(.registrar-domicilio, .registrar-cita, .registrar .campo) {
+  scroll-margin-block: 5rem;
+}
+
+.registrar-nada {
+  padding: 1.2rem 0;
+  color: var(--gris);
+}
+
+.registrar-lista li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(3.4rem, auto);
+  gap: 0.6rem;
+  align-items: center;
+  padding-block: 0.4rem;
+}
+
+.registrar-lista li + li {
+  border-top: 1px solid var(--linea);
+}
+
+.registrar-lista h3 {
+  font-size: 1.1875rem;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.registrar-lista div > p {
+  margin-top: 0.2rem;
+  color: var(--gris);
+  font-size: 1.0625rem;
+  line-height: 1.15;
+}
+
+.registrar-lista li > p {
+  padding-top: 0.15rem;
+  font-weight: 600;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.registrar-lista .cantidad {
+  width: 7rem;
+  height: 3rem;
+  background: #eceef5;
+  color: var(--noche);
+}
+
+.registrar-lista .cantidad button {
+  width: 2.8rem;
+}
+
+.registrar-cuando {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.registrar .comanda-minutos {
+  grid-template-columns: repeat(auto-fit, minmax(3.8rem, 1fr));
+}
+
+.registrar .comanda-minutos span {
+  padding-inline: 0.2rem;
+  font-size: 1.0625rem;
+}
+
+.registrar .registrar-pago {
+  grid-template-columns: repeat(auto-fit, minmax(7.4rem, 1fr));
+}
+
+.registrar-cuenta > footer {
+  padding-block: 0.8rem 1rem;
+  border-top: 1px solid var(--linea);
+}
+
+.registrar-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+}
+
+.registrar-total strong {
+  font-size: 2.2rem;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.comanda.registrar-cuenta .boton {
+  padding-inline: 0.6em;
+  background: var(--coral);
+  color: var(--noche);
+  font-size: 1.25rem;
+}
+
+@media (hover: hover) {
+  .comanda.registrar-cuenta .boton:hover {
+    background: #ff7a72;
+  }
+}
+
+/* Con espacio para las dos, el menú y la cuenta se mueven por separado: el botón de registrar nunca se esconde. */
+@media (min-width: 720px) and (min-height: 560px) {
+  .panel[data-vista="registrar"] {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .panel[data-vista="registrar"] main {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .registrar {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) var(--cuenta, 42vw);
+    padding-block: 0;
+  }
+  .registrar-menu,
+  .registrar-cuenta .comanda-cuerpo {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .registrar-menu {
+    padding: 0.9rem 0.5rem 0 0;
+  }
+  .registrar-teclas {
+    grid-template-columns: repeat(var(--columnas, 2), minmax(0, 1fr));
+  }
+  .registrar-barra {
+    display: none;
+  }
+  .registrar-cuenta {
+    display: flex;
+    flex-direction: column;
+    align-self: start;
+    max-height: calc(100% - 1.6rem);
+    margin-top: 0.6rem;
+  }
+  .registrar-cuenta .comanda-cuerpo {
+    scroll-behavior: smooth;
+  }
+  :is(.registrar-domicilio, .registrar-cita, .registrar .campo) {
+    scroll-margin-block: 0.75rem;
+  }
+}
+
+@media (min-width: 960px) {
+  .registrar {
+    --columnas: 3;
+    --cuenta: clamp(20rem, 35vw, 27rem);
+  }
+}
+
+@media (min-width: 1100px) {
+  .tecla {
+    gap: 0.7rem;
+    padding-inline: 0.7rem;
+  }
+  .tecla svg {
+    width: 3.3rem;
+  }
+}
+
+@media (min-width: 1360px) {
+  .registrar {
+    --columnas: 4;
+  }
+}
+
+.aviso .fichas {
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+}
+
+.aviso .ficha:not([aria-pressed="true"]) {
+  border-color: #b9bccb;
 }
 
 /* ---------- Historial ---------- */
@@ -1120,7 +1507,7 @@ div.ajuste input {
   font-weight: 600;
 }
 
-.panel .falla:not(.aviso *),
+.panel .falla:not(.aviso *, .comanda *),
 .entrar .falla {
   color: #ff9a94;
 }
@@ -1222,7 +1609,16 @@ div.ajuste input {
   margin-top: 1.2rem;
 }
 
-/* ---------- Teléfono ---------- */
+/* ---------- Tablet y teléfono ---------- */
+
+@media (max-width: 1200px) {
+  .modo-corto {
+    display: block;
+  }
+  .modo-largo {
+    display: none;
+  }
+}
 
 @media (max-width: 900px) {
   .panel-cabeza {
@@ -1236,12 +1632,6 @@ div.ajuste input {
     flex: 1;
     padding-right: 1rem;
   }
-  .modo-corto {
-    display: block;
-  }
-  .modo-largo {
-    display: none;
-  }
   .modo-cambiar {
     margin-left: auto;
   }
@@ -1251,7 +1641,7 @@ div.ajuste input {
     bottom: 0;
     left: 0;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, 1fr) auto;
     gap: 0;
     padding: 0.4rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom));
     background: var(--noche-2);
@@ -1264,12 +1654,16 @@ div.ajuste input {
     flex-direction: column;
     align-items: start;
   }
+  .panel[data-vista="registrar"] {
+    padding-bottom: calc(3.8rem + env(safe-area-inset-bottom));
+  }
   .tablero {
-    display: block;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding-top: 1rem;
   }
-  .tablero-grupo[data-vacio] {
-    display: none;
+  .tablero-lado + .tablero-lado {
+    grid-column: auto;
+    display: block;
   }
   .nota {
     bottom: calc(4.8rem + env(safe-area-inset-bottom));
@@ -1301,10 +1695,83 @@ div.ajuste input {
   }
 }
 
+@media (max-width: 639px) {
+  .panel-cabeza nav .panel-nuevo {
+    width: 3rem;
+    margin-left: 0.3rem;
+    padding: 0;
+  }
+  .panel-nuevo .icono {
+    margin: 0;
+  }
+  .panel-nuevo span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .registrar-teclas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tecla {
+    gap: 0.45rem;
+    padding-inline: 0.5rem;
+    font-size: 1rem;
+  }
+  .tecla strong {
+    font-size: 1.0625rem;
+  }
+  .tecla svg {
+    width: 2.5rem;
+  }
+  /* Una sola columna: lo que está para más tarde baja al final y lo vacío no ocupa lugar. */
+  .tablero {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    reading-flow: flex-visual;
+  }
+  .tablero-lado,
+  .tablero-lado + .tablero-lado {
+    display: contents;
+  }
+  .tablero-grupo[data-grupo="despues"] {
+    order: 1;
+  }
+  .tablero-grupo[data-vacio] {
+    display: none;
+  }
+}
+
+@media (min-width: 520px) and (max-width: 639px) {
+  .registrar-teclas {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 350px) {
+  .tecla svg {
+    display: none;
+  }
+  .registrar-lista li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .registrar-lista li > p {
+    grid-area: 1 / 2;
+  }
+  .registrar-lista .cantidad {
+    justify-self: start;
+  }
+}
+
 @media (max-width: 360px) {
   .modo {
     gap: 0.45rem;
     padding-inline: 0.75rem;
+  }
+  .panel-cabeza nav button {
+    padding-inline: 0.25rem;
   }
 }
 
@@ -1357,6 +1824,9 @@ div.ajuste input {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .registrar-cuenta .comanda-cuerpo {
+    scroll-behavior: auto;
+  }
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {

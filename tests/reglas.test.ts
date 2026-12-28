@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { articulo, claveArmada, resumenDe } from "@/lib/carta";
+import { articulo, articuloLibre, claveArmada, claveLibre, ingredientesDe, resumenDe } from "@/lib/carta";
 import { pizzas } from "@/lib/datos";
 import { alHacer, type Accion, type EstadoPedido } from "@/lib/estados";
 import { avisosDelHorario, claveDeDia, cuandoEs, deHoraAHora, diaDe, estadoEn, horaDe, porConfirmar } from "@/lib/horario";
-import { revisar, telefonoLimpio, type Solicitud } from "@/lib/solicitud";
-import { disponibilidad, horaValida, porQueNo, tiendaApagada, vencimiento, type Tienda } from "@/lib/tienda";
+import { revisar, revisarRegistro, telefonoLimpio, type Registro, type Solicitud } from "@/lib/solicitud";
+import { disponibilidad, horasParaApartar, horaValida, porQueNo, tiendaApagada, vencimiento, type Tienda } from "@/lib/tienda";
 
 /** Una fecha con la hora que marca el reloj en Tapalpa. */
 const tapalpa = (texto: string) => new Date(`${texto}:00-06:00`);
@@ -249,6 +249,109 @@ describe("datos del cliente", () => {
     assert.equal(telefonoLimpio("+1 415 555 0100"), "+14155550100");
     assert.equal(telefonoLimpio("12345"), null);
     assert.equal(telefonoLimpio(""), null);
+  });
+});
+
+describe("lo que registra la pizzería", () => {
+  const minimo: Registro = {
+    intento: "3f1c2c0e-6a53-4a2b-9a59-0a6f7c9d1e11",
+    renglones: [{ clave: "casa:hawaiana", cantidad: 1 }],
+    subtotal: 220,
+    entrega: "llevar",
+    para: null,
+    minutos: 20,
+    entregado: false,
+    nombre: "",
+    telefono: "",
+    direccion: "",
+    referencias: "",
+    envio: null,
+    pago: "efectivo",
+    pagaCon: null,
+    nota: "",
+  };
+  const registrar = (cambios: object = {}, ahora = juevesAbierto, antes?: Parameters<typeof revisarRegistro>[2]) => revisarRegistro({ ...minimo, ...cambios }, ahora, antes);
+  const errores = (cambios: object, ahora?: Date) => Object.keys(registrar(cambios, ahora).errores ?? {});
+  const envio = { entrega: "domicilio", direccion: "Hidalgo 12", envio: 40 };
+
+  it("basta con lo que pidió: lo demás es opcional", () => {
+    const { pedido } = registrar();
+    assert.equal(pedido?.nombre, "Mostrador");
+    assert.equal(pedido?.telefono, null);
+    assert.equal(pedido?.envio, 0);
+    // 7:07 más 20 minutos, redondeado hacia arriba a cada cinco.
+    assert.deepEqual(pedido?.listaA, tapalpa("2026-12-31T19:30"));
+  });
+  it("se puede aunque la página esté cerrada", () => {
+    assert.equal(disponibilidad(tienda, lunes).recibe, false);
+    assert.deepEqual(errores({}, lunes), []);
+  });
+  it("señala lo que no se entiende", () => {
+    assert.deepEqual(errores({ telefono: "343 688" }), ["telefono"]);
+    assert.deepEqual(errores({ entrega: "dron" }), ["entrega"]);
+    assert.deepEqual(errores({ pago: "vales" }), ["pago"]);
+    assert.deepEqual(errores({ minutos: 0 }), ["para"]);
+    assert.deepEqual(errores({ entrega: "domicilio" }), ["direccion", "envio"]);
+    assert.deepEqual(errores({ ...envio, envio: -5 }), ["envio"]);
+    assert.deepEqual(errores({ ...envio, envio: 0 }), []);
+    assert.deepEqual(errores({ ...envio, pagaCon: 250 }), ["pagaCon"]);
+    assert.deepEqual(errores({ ...envio, pagaCon: 260 }), []);
+    assert.deepEqual(errores({ renglones: [] }), ["pedido"]);
+    assert.deepEqual(errores({ subtotal: 200 }), ["pedido"]);
+    assert.deepEqual(errores({ renglones: [{ clave: "casa:hawaiana", cantidad: 100 }], subtotal: 22000 }), ["pedido"]);
+    for (const basura of [null, undefined, 3, "x", []]) assert.ok(revisarRegistro(basura, lunes).errores);
+  });
+  it("acepta encargos más grandes que los de la página", () => {
+    assert.deepEqual(errores({ renglones: [{ clave: "casa:hawaiana", cantidad: 60 }], subtotal: 13200 }), []);
+  });
+  it("aparta para más tarde u otro día, pero no para una hora que ya pasó", () => {
+    const { pedido } = registrar({ para: tapalpa("2027-01-02T20:00").toISOString() });
+    assert.deepEqual(pedido?.listaA, tapalpa("2027-01-02T20:00"));
+    const pasada = tapalpa("2026-12-31T18:00");
+    assert.deepEqual(errores({ para: pasada.toISOString() }), ["para"]);
+    assert.deepEqual(errores({ para: tapalpa("2027-12-31T18:00").toISOString() }), ["para"]);
+    assert.deepEqual(errores({ para: "luego" }), ["para"]);
+    // Al corregir otra cosa de un pedido atrasado, su hora se respeta.
+    assert.ok(registrar({ para: pasada.toISOString() }, juevesAbierto, { para: pasada.toISOString(), renglones: [] }).pedido);
+  });
+  it("lo que ya se entregó solo se apunta", () => {
+    const { pedido } = registrar({ entregado: true, minutos: null, para: "luego" });
+    assert.deepEqual([pedido?.estado, pedido?.para, pedido?.listaA], ["entregado", null, juevesAbierto]);
+    assert.equal(registrar().pedido?.estado, "preparando");
+    assert.equal(registrar({ para: tapalpa("2027-01-02T20:00").toISOString() }).pedido?.estado, "aceptado");
+  });
+  it("al corregir respeta el precio que ya se había dicho", () => {
+    const antes = { para: null, renglones: [{ clave: "casa:hawaiana", nombre: "Hawaiana", precio: 200, cantidad: 1 }, { clave: "casa:de-temporada", nombre: "De temporada", precio: 300, cantidad: 1 }] };
+    const renglones = [{ clave: "casa:hawaiana", cantidad: 2 }, { clave: "casa:de-temporada", cantidad: 1 }, { clave: "bebida:refresco", cantidad: 1 }];
+    assert.equal(registrar({ renglones, subtotal: 725 }, juevesAbierto, antes).pedido?.subtotal, 725);
+    assert.deepEqual(errores({ renglones, subtotal: 725 }), ["pedido"]);
+  });
+  it("solo ofrece apartar en días y horas en que abren", () => {
+    const con = { ...tienda, dias: { "2026-12-31": "cerrado", "2027-01-04": { abre: 14, cierra: 22 } } } satisfies Tienda;
+    const dias = horasParaApartar(con, lunes);
+    // Lunes a miércoles cierran, el jueves lo bloquearon y el lunes 4 lo abrieron.
+    assert.deepEqual(dias.slice(0, 5).map((d) => d.dia), ["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04", "2027-01-07"]);
+    dice(horaDe(dias[0].horas[0]), "5 p.m.");
+    dice(horaDe(dias[0].horas.at(-1)!), "10 p.m.");
+    // Hoy, solo lo que falta: a las 7:07 ya no se puede apartar para las 7:15.
+    const hoy = horasParaApartar(tienda, juevesAbierto)[0];
+    assert.equal(hoy.dia, "2026-12-31");
+    dice(horaDe(hoy.horas[0]), "7:30 p.m.");
+    assert.ok(!horasParaApartar(tienda, tapalpa("2026-12-31T22:30")).some((d) => d.dia === "2026-12-31"));
+  });
+  it("cobra algo que no está en el menú al precio que escribieron", () => {
+    const clave = claveLibre("Mitad Ragazza, mitad Hawaiana", 260);
+    const { pedido } = registrar({ renglones: [{ clave, cantidad: 2 }], subtotal: 520 });
+    assert.deepEqual(pedido?.renglones, [{ clave, nombre: "Mitad Ragazza, mitad Hawaiana", precio: 260, cantidad: 2 }]);
+    assert.equal(ingredientesDe(clave), null);
+    for (const mala of ["otra:0:Pan", "otra:-5:Pan", "otra:5.5:Pan", "otra:100000:Pan", "otra:20:", "otra:20:x", `otra:20:${"x".repeat(61)}`, "otra:Pan"]) assert.equal(articuloLibre(mala), null, mala);
+    assert.deepEqual(errores({ renglones: [{ clave: "otra:20:Pan\u202e raro", cantidad: 1 }], subtotal: 20 }), ["pedido"]);
+  });
+  it("ese precio libre no se puede usar desde la página", () => {
+    const clave = claveLibre("Ragazza", 1);
+    assert.equal(articulo(clave), null);
+    const { errores } = revisar({ ...minimo, telefono: "3431112233", nombre: "Ana", renglones: [{ clave, cantidad: 1 }], subtotal: 1 }, tienda, juevesAbierto);
+    assert.deepEqual(Object.keys(errores ?? {}), ["pedido"]);
   });
 });
 

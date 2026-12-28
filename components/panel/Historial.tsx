@@ -38,6 +38,7 @@ export function Historial({ ahora, alRegresar }: { ahora: number; alRegresar: ()
   const mover = (dias: number) => setDia(claveDeDia(momento(mediodia(dia), dias, 12 * 60)));
   const pedidos = datos?.dia === dia ? datos.pedidos : null;
   const entregados = pedidos?.filter((p) => p.estado === "entregado") ?? [];
+  const deLaPagina = entregados.filter((p) => p.origen === "pagina").length;
   const cancelados = pedidos?.filter((p) => p.estado === "cancelado").length ?? 0;
   const porPago = formasDePago.map((f) => ({ ...f, total: suma(entregados.filter((p) => p.pago === f.id)) })).filter((f) => f.total);
   const titulo = diaDe(mediodia(dia), new Date(ahora)).replace(/^el /, "");
@@ -81,6 +82,7 @@ export function Historial({ ahora, alRegresar }: { ahora: number; alRegresar: ()
               <span>
                 {entregados.length} {entregados.length === 1 ? "pedido entregado" : "pedidos entregados"}
                 {cancelados > 0 && ` y ${cancelados} ${cancelados === 1 ? "cancelado" : "cancelados"}`}
+                {deLaPagina > 0 && deLaPagina < entregados.length && `. ${deLaPagina} ${deLaPagina === 1 ? "llegó" : "llegaron"} por la página`}
               </span>
             </p>
             {porPago.length > 1 && (
@@ -93,7 +95,7 @@ export function Historial({ ahora, alRegresar }: { ahora: number; alRegresar: ()
               </ul>
             )}
           </div>
-          {pedidos.length === 0 && <p className="historial-nada">Ese día no hubo pedidos por la página.</p>}
+          {pedidos.length === 0 && <p className="historial-nada">Ese día no hubo pedidos.</p>}
           <ul className="historial-lista">
             {pedidos.map((p) => (
               <li key={p.numero}>

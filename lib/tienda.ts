@@ -1,5 +1,5 @@
 import { enLinea, type Horas, type Pago } from "./datos";
-import { estadoEn, MINUTO, modoVigente, momento, reloj, turno } from "./horario";
+import { claveDeDia, estadoEn, MINUTO, modoVigente, momento, reloj, turno } from "./horario";
 
 /**
  * horario: lo que diga el horario de siempre.
@@ -41,19 +41,30 @@ export type Disponibilidad =
   | { recibe: false; motivo: Motivo }
   | { recibe: true; /** ¿Se puede pedir "lo antes posible"? */ inmediato: boolean; /** Horas que se pueden escoger, todas de hoy. */ horas: Date[] };
 
+const cadaTanto = (desde: number, hasta: number) => {
+  const paso = enLinea.intervalo * MINUTO;
+  const horas: Date[] = [];
+  for (let x = Math.ceil(desde / paso) * paso; x <= hasta; x += paso) horas.push(new Date(x));
+  return horas;
+};
+
 /** Solo se pide para hoy, y solo si hoy abren: desde un día cerrado no se puede encargar para otro. */
 export function disponibilidad(t: Tienda, ahora: Date): Disponibilidad {
   if (!t.lista) return { recibe: false, motivo: "apagada" };
   const h = turno(t, ahora, 0);
   if (!h || h.cierra <= ahora) return { recibe: false, motivo: "cerrado" };
   if (modoVigente(t, ahora) === "pausa") return { recibe: false, motivo: "pausa" };
-  const paso = enLinea.intervalo * MINUTO;
-  const desde = Math.max(ahora.getTime(), h.abre.getTime()) + enLinea.anticipacion * MINUTO;
-  const hasta = h.cierra.getTime() - enLinea.margenCierre * MINUTO;
-  const horas: Date[] = [];
-  for (let x = Math.ceil(desde / paso) * paso; x <= hasta; x += paso) horas.push(new Date(x));
+  const horas = cadaTanto(Math.max(ahora.getTime(), h.abre.getTime()) + enLinea.anticipacion * MINUTO, h.cierra.getTime() - enLinea.margenCierre * MINUTO);
   const inmediato = h.abre <= ahora;
   return inmediato || horas.length ? { recibe: true, inmediato, horas } : { recibe: false, motivo: "cerrado" };
+}
+
+/** Para apartar desde el panel: los días del próximo mes que abren, con sus horas. */
+export function horasParaApartar(t: Tienda, ahora: Date): { dia: string; horas: Date[] }[] {
+  return Array.from({ length: 31 }, (_, mas) => {
+    const h = turno(t, ahora, mas);
+    return { dia: claveDeDia(momento(ahora, mas, 12 * 60)), horas: h ? cadaTanto(Math.max(ahora.getTime() + 10 * MINUTO, h.abre.getTime()), h.cierra.getTime()) : [] };
+  }).filter((d) => d.horas.length);
 }
 
 /** Lo que se le dice al cliente cuando no se puede pedir. */

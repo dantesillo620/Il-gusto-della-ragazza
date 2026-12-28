@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import type { Accion } from "@/lib/estados";
 import { claveDeDia, dentroDe, momento } from "@/lib/horario";
 import { ejecutar, fila } from "@/lib/servidor/bd";
-import { crearPedido, moverPedido } from "@/lib/servidor/pedidos";
+import { crearPedido, moverPedido, registrarPedido } from "@/lib/servidor/pedidos";
 import { cifrarClave } from "@/lib/servidor/sesion";
 import { totalDe, articulo } from "@/lib/carta";
-import type { PedidoRevisado } from "@/lib/solicitud";
+import { revisarRegistro, type PedidoRevisado, type Registro } from "@/lib/solicitud";
 import { tiendaApagada } from "@/lib/tienda";
 
 if (!["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL!).hostname)) throw new Error("Los ejemplos son solo para la base de datos local.");
@@ -49,12 +49,21 @@ async function ejemplo(datos: Partial<PedidoRevisado> & { lleva: [string, number
   return pedido.numero;
 }
 
+/** Uno que alguien pidió en persona o por teléfono y se registró en el panel. */
+async function registrado(datos: Partial<Registro> & { lleva: [string, number][] }, llego: number) {
+  const { lleva, ...resto } = datos;
+  const renglones = lleva.map(([clave, cantidad]) => ({ ...articulo(clave)!, cantidad }));
+  const { pedido } = revisarRegistro({ intento: randomUUID(), renglones, subtotal: totalDe(renglones), entrega: "llevar", minutos: 30, pago: "efectivo", ...resto }, hace(llego));
+  await registrarPedido(pedido!, hace(llego));
+}
+
 // Ayer
 const ayer = await ejemplo({ nombre: "Lupita", lleva: [["casa:mexicana", 2]] }, 1500, [["aceptar", 1495], ["lista", 1465], ["entregar", 1455]]);
 await ejecutar("update pedidos set creado_en = $2 where id = $1", [ayer, momento(new Date(), -1, 19 * 60 + 12)]);
 // Hoy, ya terminados
 await ejemplo({ nombre: "Jorge", entrega: "aqui", lleva: [["casa:especial", 1], ["bebida:corona-clara", 4]] }, 95, [["aceptar", 93], ["lista", 65], ["entregar", 62]]);
 await ejemplo({ nombre: "Familia Ruiz", pago: "transferencia", lleva: [["casa:ragazza", 3], ["bebida:refresco-familiar", 2]] }, 80, [["aceptar", 78], ["lista", 44], ["entregar", 38]]);
+await registrado({ lleva: [["bebida:corona-oscura", 2]], entregado: true }, 58);
 await ejemplo({ nombre: "Paty", entrega: "domicilio", direccion: "Camino a Las Piedrotas km 4", lleva: [["casa:hawaiana", 1]] }, 70, [["cancelar", 66, { motivo: "No llegamos a esa dirección" }]]);
 // En curso
 await ejemplo(
@@ -66,6 +75,7 @@ await ejemplo({ nombre: "Memo", lleva: [["casa:chiperoni", 2]] }, 36, [["aceptar
 await ejemplo({ nombre: "Doña Carmen", nota: "Una sin cebolla, por favor. Es para un cumpleaños.", lleva: [["casa:especial", 2], ["casa:hawaiana", 1]] }, 33, [["aceptar", 32]]);
 await ejemplo({ nombre: "Luis Ángel", entrega: "aqui", lleva: [["armada:jamon+jalapeno:queso", 1], ["bebida:agua", 2]] }, 14, [["aceptar", 12]]);
 await ejemplo({ nombre: "Grupo de Ciclismo", para: dentroDe(Date.now(), 150), lleva: [["casa:carnes-frias", 4], ["casa:vegetariana", 2], ["bebida:refresco-familiar", 3]] }, 50, [["aceptar", 48]]);
+await registrado({ nombre: "Mesa 3", entrega: "aqui", nota: "La mitad sin jalapeño", lleva: [["casa:ranchera", 1], ["bebida:refresco", 2]] }, 6);
 // Por contestar
 await ejemplo(
   { nombre: "Sofía Hernández", entrega: "domicilio", direccion: "Hidalgo 12", referencias: "Portón verde, tocar fuerte", ubicacion: { lat: 19.9527, lng: -103.7589 }, pagaCon: 1000, nota: "La Ragazza sin aceituna", lleva: [["casa:ragazza", 2], ["bebida:refresco", 1]] },

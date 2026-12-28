@@ -2,9 +2,9 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { totalDe, type Entrega, type Renglon } from "@/lib/carta";
 import { pesos, type Pago } from "@/lib/datos";
-import { alHacer, clientePuedeCancelar, totalConEnvio, type Accion, type EstadoPedido, type PedidoCliente, type PedidoPanel } from "@/lib/estados";
+import { alHacer, clientePuedeCancelar, sePuedeCorregir, totalConEnvio, type Accion, type EstadoPedido, type PedidoCliente, type PedidoPanel } from "@/lib/estados";
 import { claveDeDia, cuandoEs, dentroDe, esDia, MINUTO } from "@/lib/horario";
-import { esIntento, type PedidoRevisado } from "@/lib/solicitud";
+import { esIntento, type PedidoRevisado, type RegistroRevisado } from "@/lib/solicitud";
 import type { Tienda } from "@/lib/tienda";
 import { ejecutar, fila, filas } from "./bd";
 import { Falla } from "./ruta";
@@ -12,6 +12,8 @@ import { Falla } from "./ruta";
 type Fila = {
   id: number;
   codigo: string;
+  intento: string;
+  origen: PedidoPanel["origen"];
   estado: EstadoPedido;
   entrega: Entrega;
   nombre: string;
@@ -67,42 +69,51 @@ const paraCliente = (f: Fila): PedidoCliente => ({
 
 const paraPanel = (f: Fila): PedidoPanel => ({
   ...paraCliente(f),
+  origen: f.origen,
+  intento: f.intento,
   telefono: f.telefono,
   referencias: f.referencias,
   ubicacion: f.latitud !== null && f.longitud !== null ? { lat: f.latitud, lng: f.longitud } : null,
   actualizadoEn: f.actualizado_en.toISOString(),
 });
 
+/** Lo que se guarda igual venga de la página o del panel. */
+const columnasDe = (p: PedidoRevisado | RegistroRevisado) => ({
+  entrega: p.entrega,
+  nombre: p.nombre,
+  telefono: p.telefono,
+  direccion: p.direccion,
+  referencias: p.referencias,
+  latitud: p.ubicacion?.lat ?? null,
+  longitud: p.ubicacion?.lng ?? null,
+  renglones: JSON.stringify(p.renglones),
+  nota: p.nota,
+  subtotal: totalDe(p.renglones),
+  pago: p.pago,
+  paga_con: p.pagaCon,
+});
+
+/** Agrega un pedido. `siYaEstaba` dice qué hacer si ese intento ya se había guardado. */
+const insertar = (columnas: Record<string, unknown>, siYaEstaba: string) => {
+  const nombres = Object.keys(columnas);
+  return fila<Fila>(
+    `insert into pedidos (${nombres.join(", ")}) values (${nombres.map((_, i) => `$${i + 1}`).join(", ")})
+     on conflict (intento) do ${siYaEstaba} returning *`,
+    Object.values(columnas),
+  );
+};
+
+const porIntento = async (intento: string) => paraPanel((await fila<Fila>("select * from pedidos where intento = $1", [intento]))!);
+
+const codigoNuevo = () => randomBytes(16).toString("base64url");
+
 /* ---------- Lado del cliente ---------- */
 
 /** Guarda el pedido. Si ese mismo intento ya se había guardado, devuelve el que existe. */
 export async function crearPedido(p: PedidoRevisado, tienda: Tienda): Promise<{ pedido: PedidoPanel; nuevo: boolean }> {
-  const f = await fila<Fila>(
-    `insert into pedidos (codigo, intento, entrega, nombre, telefono, direccion, referencias, latitud, longitud, renglones, nota, subtotal, envio, pago, paga_con, para)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-     on conflict (intento) do nothing
-     returning *`,
-    [
-      randomBytes(16).toString("base64url"),
-      p.intento,
-      p.entrega,
-      p.nombre,
-      p.telefono,
-      p.direccion,
-      p.referencias,
-      p.ubicacion?.lat ?? null,
-      p.ubicacion?.lng ?? null,
-      JSON.stringify(p.renglones),
-      p.nota,
-      totalDe(p.renglones),
-      p.entrega === "domicilio" ? tienda.envio : 0,
-      p.pago,
-      p.pagaCon,
-      p.para,
-    ],
-  );
-  if (f) return { pedido: paraPanel(f), nuevo: true };
-  return { pedido: paraPanel((await fila<Fila>("select * from pedidos where intento = $1", [p.intento]))!), nuevo: false };
+  const envio = p.entrega === "domicilio" ? tienda.envio : 0;
+  const f = await insertar({ codigo: codigoNuevo(), intento: p.intento, ...columnasDe(p), envio, para: p.para }, "nothing");
+  return f ? { pedido: paraPanel(f), nuevo: true } : { pedido: await porIntento(p.intento), nuevo: false };
 }
 
 export async function pedidoPorIntento(intento: unknown) {
@@ -159,7 +170,7 @@ export async function ponerAlDia(ahora: number) {
   );
   await ejecutar(
     `update pedidos set nombre = 'Cliente', telefono = null, direccion = null, referencias = null, latitud = null, longitud = null, nota = null
-     where creado_en < now() - interval '90 days' and telefono is not null`,
+     where creado_en < now() - interval '90 days' and (nombre <> 'Cliente' or telefono is not null or direccion is not null or nota is not null)`,
   );
   await ejecutar("delete from intentos where en < now() - interval '1 day'");
   await ejecutar("delete from sesiones where vence_en < now()");
@@ -195,6 +206,48 @@ export async function pedidosDelDia(dia: string): Promise<PedidoPanel[]> {
 export async function pedidoDelPanel(numero: number) {
   const f = await fila<Fila>("select * from pedidos where id = $1", [numero]);
   return f ? paraPanel(f) : null;
+}
+
+/**
+ * Guarda un pedido que registró la pizzería. Entra ya aceptado: nadie tiene que contestarlo.
+ * Si se perdió la respuesta y lo mandan otra vez, quizá con algún cambio, se actualiza el mismo.
+ */
+export async function registrarPedido(p: RegistroRevisado, ahora: Date): Promise<PedidoPanel> {
+  const entregado = p.estado === "entregado" ? ahora : null;
+  const cambia = {
+    ...columnasDe(p),
+    estado: p.estado,
+    envio: p.envio,
+    para: p.para,
+    lista_a: p.listaA,
+    listo_en: entregado,
+    en_camino_en: p.entrega === "domicilio" ? entregado : null,
+    terminado_en: entregado,
+    actualizado_en: ahora,
+  };
+  const f = await insertar(
+    { codigo: codigoNuevo(), intento: p.intento, origen: "panel", creado_en: ahora, aceptado_en: ahora, ...cambia },
+    `update set ${Object.keys(cambia).map((n) => `${n} = excluded.${n}`).join(", ")}
+     where pedidos.origen = 'panel' and pedidos.estado in ('aceptado', 'preparando')`,
+  );
+  return f ? paraPanel(f) : porIntento(p.intento);
+}
+
+/** Cambia lo que lleva o los datos de un pedido que registró la pizzería, sin moverlo de donde va. */
+export async function corregirPedido(actual: PedidoPanel, p: RegistroRevisado, ahora: Date): Promise<PedidoPanel> {
+  const cambios: Record<string, unknown> = { ...columnasDe(p), envio: p.envio, actualizado_en: ahora };
+  // La hora solo se corrige aquí si está apartado; en preparación se cambia desde su comanda.
+  if (actual.estado === "aceptado" && p.para) Object.assign(cambios, { para: p.para, lista_a: p.para });
+  const nombres = Object.keys(cambios);
+  const f = sePuedeCorregir(actual)
+    ? await fila<Fila>(`update pedidos set ${nombres.map((n, i) => `${n} = $${i + 3}`).join(", ")} where id = $1 and estado = $2 returning *`, [
+        actual.numero,
+        actual.estado,
+        ...Object.values(cambios),
+      ])
+    : undefined;
+  if (!f) throw new Falla(409, "Este pedido ya no se puede corregir. Así va ahora.", { pedido: await pedidoDelPanel(actual.numero) });
+  return paraPanel(f);
 }
 
 const enteroEntre = (v: unknown, min: number, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null);

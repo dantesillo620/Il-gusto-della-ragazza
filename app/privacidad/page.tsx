@@ -17,8 +17,8 @@ export default function Pagina() {
       </Link>
       <h1>Aviso de privacidad</h1>
       <p>
-        {negocio.nombre}, con domicilio en {negocio.direccion}, {negocio.colonia}, es responsable de los datos que nos das al hacer un pedido en
-        esta página.
+        {negocio.nombre}, con domicilio en {negocio.direccion}, {negocio.colonia}, es responsable de los datos que nos das al hacer un pedido, sea
+        en esta página, por teléfono o en persona.
       </p>
 
       <h2>Qué datos pedimos</h2>

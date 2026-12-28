@@ -83,11 +83,17 @@ export type PedidoCliente = {
 
 /** Lo que ve la pizzería: además, cómo contactar al cliente y cómo llegar. */
 export type PedidoPanel = PedidoCliente & {
+  /** Lo mandó el cliente desde la página o lo registró la pizzería en el panel. */
+  origen: "pagina" | "panel";
+  intento: string;
   telefono: string | null;
   referencias: string | null;
   ubicacion: { lat: number; lng: number } | null;
   actualizadoEn: string;
 };
+
+/** Lo que registró la pizzería se puede corregir mientras no salga. Lo que mandó un cliente no: él ya vio su total. */
+export const sePuedeCorregir = (p: Pick<PedidoPanel, "origen" | "estado">) => p.origen === "panel" && ["aceptado", "preparando", "listo"].includes(p.estado);
 
 export const totalConEnvio = (p: Pick<PedidoCliente, "subtotal" | "envio">) => p.subtotal + (p.envio ?? 0);
 
@@ -98,4 +104,11 @@ export const motivos = {
   ingrediente: "Se nos acabó un ingrediente",
   cierre: "Ya vamos a cerrar",
   cliente: "Nos pediste cancelarlo",
+} as const;
+
+/** Los de un pedido que registró la pizzería: son para su propio historial. */
+export const motivosPropios = {
+  error: "Se registró por error",
+  cliente: "El cliente ya no lo quiso",
+  ingrediente: "Se nos acabó un ingrediente",
 } as const;
