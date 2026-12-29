@@ -160,6 +160,8 @@ function Ficha({ fecha, tienda, ahora, pedidos, alCambiar }: Props & { fecha: Da
   const [mensaje, setMensaje] = useState<{ texto: string; mal?: boolean } | null>(null);
   const { dia, siempre, horas, aMano, abren, distinto, duda } = comoQueda(tienda, fecha, ahora);
   const festivo = festivoDe(dia);
+  /** Un festivo ya contestado se puede volver a dejar en duda, por si fue un error o cambian de opinión. */
+  const contestado = Boolean(festivo && siempre && !aMano && tienda.dias[dia]);
   const nombre = dias[reloj(fecha).dia].toLowerCase();
   const encargados = pedidos.filter((p) => !terminado(p.estado) && claveDeDia(new Date(p.para ?? p.creadoEn)) === dia).length;
 
@@ -168,14 +170,14 @@ function Ficha({ fecha, tienda, ahora, pedidos, alCambiar }: Props & { fecha: Da
     caja.current?.scrollIntoView({ block: "nearest" });
   }, []);
 
-  const guardar = async (valor: Horas | "cerrado") => {
+  const guardar = async (valor: Horas | "cerrado" | null) => {
     try {
       // Si hoy lo habían abierto o cerrado a mano, vale lo último que se decidió.
       const r = await api<{ tienda: Tienda }>("panel/ajustes", "PATCH", { dias: { [dia]: valor }, ...(aMano && { modo: "horario" }) });
       alCambiar(r.tienda);
       setMensaje({ texto: "Guardado. La página ya lo tiene." });
-      // Al contestar, la pregunta desaparece junto con el botón que se tocó.
-      if (duda) caja.current?.focus({ preventScroll: true });
+      // Al contestar, la pregunta desaparece junto con el botón que se tocó. Al dejarlo en duda, igual.
+      if (duda || !valor) caja.current?.focus({ preventScroll: true });
     } catch (e) {
       setMensaje({ texto: alFallar(e), mal: true });
     }
@@ -189,7 +191,7 @@ function Ficha({ fecha, tienda, ahora, pedidos, alCambiar }: Props & { fecha: Da
       </h4>
       {duda ? (
         <>
-          <p>Mientras no lo confirmen, la página pide llamar antes de venir. ¿Van a abrir {deHoraAHora(siempre!)}?</p>
+          <p>Si nadie contesta, ese día la página recibe pedidos como siempre y pide llamar antes de venir. ¿Van a abrir {deHoraAHora(siempre!)}?</p>
           <div className="calendario-respuestas">
             <button type="button" onClick={() => guardar(siempre!)}>
               Sí abrimos
@@ -247,6 +249,11 @@ function Ficha({ fecha, tienda, ahora, pedidos, alCambiar }: Props & { fecha: Da
             <p className="calendario-ojo">
               Ya hay {encargados === 1 ? "un pedido" : `${encargados} pedidos`} para ese día. {encargados === 1 ? "Cancélalo" : "Cancélalos"} en «Pedidos» para que el cliente se entere.
             </p>
+          )}
+          {contestado && (
+            <button type="button" className="boton-texto" onClick={() => guardar(null)}>
+              Todavía no sabemos
+            </button>
           )}
         </>
       )}

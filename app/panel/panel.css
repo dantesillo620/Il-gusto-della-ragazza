@@ -1447,6 +1447,10 @@ div.ajuste input {
   margin: 0;
 }
 
+.calendario-ficha > .boton-texto {
+  justify-self: start;
+}
+
 .calendario-ficha .interruptor {
   padding-block: 0.35rem;
   border: 0;

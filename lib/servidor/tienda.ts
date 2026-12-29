@@ -40,7 +40,8 @@ function revisarDias(entrada: unknown, ahora: Date) {
   for (const [dia, v] of Object.entries(entrada)) {
     if (!esDia(dia) || dia < claveDeDia(ahora) || dia > claveDeDia(momento(ahora, 366, 0))) throw new Falla(400, "Ese día no se puede cambiar.");
     const siempre = horario[new Date(dia).getUTCDay()];
-    if (v === "cerrado") {
+    // También se puede pedir null: el día vuelve a lo de siempre y, si es festivo, queda otra vez por confirmar.
+    if (v === "cerrado" || v === null) {
       dias[dia] = siempre && v;
       continue;
     }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createDecipheriv, createECDH, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
+import { porConfirmar } from "@/lib/horario";
 import { avisarCliente, avisarPanel, llavePublica, suscribirCliente, suscribirPanel, suscripcionValida } from "@/lib/servidor/avisos";
 import { ejecutar, fila, filas } from "@/lib/servidor/bd";
 import { intentosDe, anotarIntento } from "@/lib/servidor/limites";
@@ -258,6 +259,18 @@ describe("días que se cambian en el panel", () => {
     assert.deepEqual(await poner({ "2026-12-31": { abre: 17, cierra: 22 } }), { "2026-12-31": { abre: 17, cierra: 22 } });
   });
 
+  it("un festivo ya contestado puede volver a quedar por confirmar", async () => {
+    const finDeAnio = new Date("2026-12-31T12:00:00-06:00");
+    for (const respuesta of ["cerrado", { abre: 17, cierra: 22 }, { abre: 12, cierra: 18 }]) {
+      await poner({ "2026-12-31": respuesta, "2027-01-04": { abre: 14, cierra: 22 } });
+      assert.ok(!porConfirmar(await consultarTienda(), finDeAnio));
+      assert.deepEqual(await poner({ "2026-12-31": null }), { "2027-01-04": { abre: 14, cierra: 22 } });
+      assert.ok(porConfirmar(await consultarTienda(), finDeAnio));
+    }
+    // Un día en el que normalmente no hay servicio vuelve a quedar cerrado.
+    assert.deepEqual(await poner({ "2027-01-04": null }), {});
+  });
+
   it("dos equipos pueden cambiar días distintos al mismo tiempo", async () => {
     const fechas = Array.from({ length: 12 }, (_, i) => `2027-01-${String(7 + 7 * Math.floor(i / 4) + (i % 4)).padStart(2, "0")}`);
     await Promise.all(fechas.map((f) => poner({ [f]: "cerrado" })));
@@ -280,7 +293,7 @@ describe("días que se cambian en el panel", () => {
       { "31/12/2026": "cerrado" },
       { "2026-12-31T00:00": "cerrado" },
       { __proto__x: "cerrado" },
-      { "2026-12-31": null },
+      { "2026-12-31": false },
       { "2026-12-31": "abierto" },
       { "2026-12-31": { abre: 17 } },
       { "2026-12-31": { abre: 17, cierra: 17 } },
