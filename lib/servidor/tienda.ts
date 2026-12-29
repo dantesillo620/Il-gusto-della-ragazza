@@ -1,7 +1,8 @@
 import "server-only";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { formasDePago, horario, jornada, type Horas, type Pago } from "@/lib/datos";
-import { claveDeDia, esDia, festivoDe, momento } from "@/lib/horario";
+import { festivoDe } from "@/lib/festivos";
+import { claveDeDia, esDia, momento } from "@/lib/horario";
 import { tiendaApagada, vencimiento, type Modo, type Tienda } from "@/lib/tienda";
 import { ejecutar, fila, hayBase } from "./bd";
 import { Falla } from "./ruta";

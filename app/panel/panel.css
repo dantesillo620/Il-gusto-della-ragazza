@@ -1381,6 +1381,23 @@ div.ajuste input {
   line-height: 1;
 }
 
+.calendario-festivos {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+  color: #c9cde3;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+}
+
+.calendario-festivos strong {
+  display: inline-block;
+  min-width: 1.5rem;
+  color: var(--blanco);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .calendario-claves {
   display: flex;
   flex-wrap: wrap;

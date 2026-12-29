@@ -1,4 +1,5 @@
 import { horario, type Horas } from "./datos";
+import { festivoDe } from "./festivos";
 import type { Tienda } from "./tienda";
 
 export const dias = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -17,11 +18,6 @@ export const mismaMitad = ({ abre, cierra }: Horas) => abre < 12 === cierra < 12
 
 /** "de 5 a 10 p.m." o "de 11 a.m. a 6 p.m." */
 export const deHoraAHora = (h: Horas) => `de ${mismaMitad(h) ? h.abre % 12 || 12 : hora(h.abre)} a ${hora(h.cierra)}`;
-
-const festivos: Record<string, string> = { "12-24": "Nochebuena", "12-25": "Navidad", "12-31": "Fin de año", "01-01": "Año Nuevo" };
-
-/** El festivo que cae en ese día ("2026-12-31"), de los que suelen cambiar el horario. */
-export const festivoDe = (dia: string): string | undefined => festivos[dia.slice(5)];
 
 /** Tapalpa está siempre seis horas detrás de UTC: México quitó el horario de verano en 2022. */
 const DESFASE = 6 * 60 * MINUTO;

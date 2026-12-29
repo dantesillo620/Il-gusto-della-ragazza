@@ -3,7 +3,8 @@ import { describe, it } from "node:test";
 import { articulo, articuloLibre, claveArmada, claveLibre, ingredientesDe, resumenDe } from "@/lib/carta";
 import { pizzas } from "@/lib/datos";
 import { alHacer, type Accion, type EstadoPedido } from "@/lib/estados";
-import { avisosDelHorario, claveDeDia, cuandoEs, deHoraAHora, diaDe, estadoEn, horaDe, porConfirmar } from "@/lib/horario";
+import { festivoDe } from "@/lib/festivos";
+import { avisosDelHorario, claveDeDia, cuandoEs, deHoraAHora, diaDe, estadoEn, horaDe, momento, porConfirmar } from "@/lib/horario";
 import { revisar, revisarRegistro, telefonoLimpio, type Registro, type Solicitud } from "@/lib/solicitud";
 import { disponibilidad, horasParaApartar, horaValida, porQueNo, tiendaApagada, vencimiento, type Tienda } from "@/lib/tienda";
 
@@ -115,8 +116,38 @@ describe("días distintos a los de siempre", () => {
     assert.ok(!porConfirmar(tienda, lunes));
     assert.ok(!porConfirmar(con({ "2026-12-31": "cerrado" }), juevesAntes));
     assert.ok(!porConfirmar(con({ "2026-12-31": { abre: 17, cierra: 22 } }), juevesAntes));
-    // La Navidad de 2028 cae en lunes: de todos modos no abren.
-    assert.ok(!porConfirmar(tienda, tapalpa("2028-12-25T12:00")));
+    // La Navidad de 2028 y los puentes caen en lunes: de todos modos no abren.
+    for (const dia of ["2028-12-25", "2027-02-01", "2027-03-15", "2027-11-15"]) assert.ok(festivoDe(dia) && !porConfirmar(tienda, tapalpa(`${dia}T12:00`)), dia);
+    for (const dia of ["2027-03-25", "2027-03-26", "2027-05-01", "2027-06-06", "2027-09-16", "2027-12-12"]) assert.ok(porConfirmar(tienda, tapalpa(`${dia}T12:00`)), dia);
+    // Si deciden abrir en un puente, la página lo anuncia como cualquier otro día.
+    dice(avisosDelHorario(con({ "2027-02-01": { abre: 14, cierra: 22 } }), tapalpa("2027-01-25T12:00")).join(), "El lunes 1 de febrero abrimos de 2 a 10 p.m.");
+  });
+  it("conoce los festivos de cada año, también los que se mueven", () => {
+    const de = (anio: number) =>
+      Array.from({ length: 366 }, (_, i) => claveDeDia(momento(tapalpa(`${anio}-01-01T12:00`), i, 12 * 60)))
+        .filter((d) => d.startsWith(`${anio}-`) && festivoDe(d))
+        .map((d) => `${d.slice(5)} ${festivoDe(d)}`);
+    assert.deepEqual(de(2027), [
+      "01-01 Año Nuevo",
+      "02-01 Puente de la Constitución",
+      "03-15 Puente de Benito Juárez",
+      "03-25 Jueves Santo",
+      "03-26 Viernes Santo",
+      "05-01 Día del Trabajo",
+      "06-06 Elecciones",
+      "09-16 Independencia",
+      "11-15 Puente de la Revolución",
+      "12-12 Virgen de Guadalupe",
+      "12-24 Nochebuena",
+      "12-25 Navidad",
+      "12-31 Fin de año",
+    ]);
+    // Las elecciones federales son cada tres años.
+    assert.deepEqual([2028, 2029, 2030, 2031].map((a) => de(a).length), [12, 12, 13, 12]);
+    const mueven = { "2026-02-02": "Puente de la Constitución", "2026-03-16": "Puente de Benito Juárez", "2026-11-16": "Puente de la Revolución", "2028-11-20": "Puente de la Revolución", "2030-06-02": "Elecciones" };
+    for (const [dia, nombre] of Object.entries(mueven)) assert.equal(festivoDe(dia), nombre);
+    // El Viernes Santo de cada año, dos días antes de Pascua.
+    for (const dia of ["2024-03-29", "2025-04-18", "2026-04-03", "2027-03-26", "2028-04-14", "2029-03-30", "2030-04-19", "2031-04-11", "2032-03-26", "2038-04-23"]) assert.equal(festivoDe(dia), "Viernes Santo", dia);
   });
   it("cuenta lo que cambia en los próximos días", () => {
     const cuenta = (t: Tienda, ahora: Date, esperado: string[]) => dice(avisosDelHorario(t, ahora).join("\n"), esperado.join("\n"));

@@ -4,7 +4,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/cliente";
 import { horario, jornada, type Horas } from "@/lib/datos";
 import { terminado, type PedidoPanel } from "@/lib/estados";
-import { claveDeDia, deHoraAHora, dias, estadoEn, festivoDe, hora, horasDe, meses, modoVigente, momento, porConfirmar, reloj } from "@/lib/horario";
+import { festivoDe } from "@/lib/festivos";
+import { claveDeDia, deHoraAHora, dias, estadoEn, hora, horasDe, meses, modoVigente, momento, porConfirmar, reloj } from "@/lib/horario";
 import type { Tienda } from "@/lib/tienda";
 import { Interruptor } from "./Interruptor";
 import { alFallar } from "./Panel";
@@ -77,6 +78,7 @@ export function Calendario({ tienda, ahora, pedidos, alCambiar }: Props) {
       <div className="calendario" onKeyDown={caminar}>
         {bloques.map((mes) => {
           const nombre = mayuscula(meses[reloj(mes[0]).mes]);
+          const festivos = mes.filter((f) => festivoDe(claveDeDia(f)));
           return (
             <div key={claveDeDia(mes[0]).slice(0, 7)} role="group" aria-label={nombre}>
               <h3>{nombre}</h3>
@@ -114,6 +116,16 @@ export function Calendario({ tienda, ahora, pedidos, alCambiar }: Props) {
                   );
                 })}
               </div>
+              {/* Como en los calendarios de papel. Quien lo escucha ya oyó el nombre en cada día. */}
+              {festivos.length > 0 && (
+                <ul className="calendario-festivos" aria-hidden="true">
+                  {festivos.map((f) => (
+                    <li key={claveDeDia(f)}>
+                      <strong>{reloj(f).numero}</strong> {festivoDe(claveDeDia(f))}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           );
         })}
