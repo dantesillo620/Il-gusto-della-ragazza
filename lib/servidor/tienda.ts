@@ -3,17 +3,18 @@ import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { formasDePago, horario, jornada, type Horas, type Pago } from "@/lib/datos";
 import { festivoDe } from "@/lib/festivos";
 import { claveDeDia, esDia, momento } from "@/lib/horario";
+import { maxMesas } from "@/lib/mesas";
 import { tiendaApagada, vencimiento, type Modo, type Tienda } from "@/lib/tienda";
 import { ejecutar, fila, hayBase } from "./bd";
 import { Falla } from "./ruta";
 
-type Fila = { modo: Modo; modo_hasta: Date | null; dias: Tienda["dias"]; domicilio: boolean; envio: number | null; minutos: number; pagos: Pago[]; lista: boolean };
+type Fila = { modo: Modo; modo_hasta: Date | null; dias: Tienda["dias"]; domicilio: boolean; envio: number | null; minutos: number; pagos: Pago[]; mesas: number; lista: boolean };
 
 /** Como está en este momento. */
 export async function consultarTienda(): Promise<Tienda> {
   if (!hayBase()) return tiendaApagada;
-  const a = (await fila<Fila>("select modo, modo_hasta, dias, domicilio, envio, minutos, pagos, clave is not null as lista from ajustes"))!;
-  return { lista: a.lista, modo: a.modo, hasta: a.modo_hasta?.toISOString() ?? null, dias: a.dias, domicilio: a.domicilio, envio: a.envio, minutos: a.minutos, pagos: a.pagos };
+  const a = (await fila<Fila>("select modo, modo_hasta, dias, domicilio, envio, minutos, pagos, mesas, clave is not null as lista from ajustes"))!;
+  return { lista: a.lista, modo: a.modo, hasta: a.modo_hasta?.toISOString() ?? null, dias: a.dias, domicilio: a.domicilio, envio: a.envio, minutos: a.minutos, pagos: a.pagos, mesas: a.mesas };
 }
 
 /**
@@ -76,6 +77,7 @@ export async function ajustarTienda(cambios: Record<string, unknown>, ahora: Dat
     if (!pagos.length) throw new Falla(400, "Deja al menos una forma de pago.");
     columnas.pagos = pagos;
   }
+  if ("mesas" in cambios) columnas.mesas = entero(cambios.mesas, 0, maxMesas, `Pueden ser hasta ${maxMesas} mesas.`);
   if ("dias" in cambios) columnas.dias = revisarDias(cambios.dias, ahora);
   const nombres = Object.keys(columnas);
   if (nombres.length) {

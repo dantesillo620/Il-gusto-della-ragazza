@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { motivos, motivosPropios, type PedidoPanel } from "@/lib/estados";
+import { motivos, motivosPropios, porCobrar, type PedidoPanel } from "@/lib/estados";
 import { Icono } from "../Iconos";
 
 /** Pregunta el motivo antes de cancelar. Si el pedido llegó por la página, el cliente lo lee tal cual y aquí se avisa. */
@@ -25,7 +25,7 @@ export function CancelarPedido({ pedido, alCerrar, alCancelar }: { pedido: Pedid
         }}
       >
         <header>
-          <h2 id="t-motivo">{propio ? "¿Por qué se cancela?" : "¿Por qué no se puede?"}</h2>
+          <h2 id="t-motivo">{!propio ? "¿Por qué no se puede?" : porCobrar(pedido) ? "¿Por qué se quita?" : "¿Por qué se cancela?"}</h2>
           <button type="button" className="hoja-cerrar" aria-label="Cerrar" onClick={() => dialogo.current?.close()}>
             <Icono de="cerrar" />
           </button>
@@ -51,7 +51,7 @@ export function CancelarPedido({ pedido, alCerrar, alCancelar }: { pedido: Pedid
           </div>
         )}
         <button type="submit" className="boton" disabled={!motivo}>
-          Cancelar el pedido {pedido.numero}
+          {porCobrar(pedido) ? `Quitar de la mesa ${pedido.mesa}` : `Cancelar el pedido ${pedido.numero}`}
         </button>
         <button type="button" className="boton-texto" onClick={() => dialogo.current?.close()}>
           No, dejarlo como está

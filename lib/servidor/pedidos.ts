@@ -9,7 +9,7 @@ import type { Tienda } from "@/lib/tienda";
 import { ejecutar, fila, filas } from "./bd";
 import { Falla } from "./ruta";
 
-type Fila = {
+export type Fila = {
   id: number;
   codigo: string;
   intento: string;
@@ -32,6 +32,8 @@ type Fila = {
   lista_a: Date | null;
   motivo: string | null;
   cancelado_por: PedidoCliente["canceladoPor"];
+  mesa: number | null;
+  cobrado_en: Date | null;
   creado_en: Date;
   actualizado_en: Date;
   aceptado_en: Date | null;
@@ -67,13 +69,15 @@ const paraCliente = (f: Fila): PedidoCliente => ({
   terminadoEn: iso(f.terminado_en),
 });
 
-const paraPanel = (f: Fila): PedidoPanel => ({
+export const paraPanel = (f: Fila): PedidoPanel => ({
   ...paraCliente(f),
   origen: f.origen,
   intento: f.intento,
   telefono: f.telefono,
   referencias: f.referencias,
   ubicacion: f.latitud !== null && f.longitud !== null ? { lat: f.latitud, lng: f.longitud } : null,
+  mesa: f.mesa,
+  cobradoEn: iso(f.cobrado_en),
   actualizadoEn: f.actualizado_en.toISOString(),
 });
 
@@ -179,12 +183,13 @@ export async function ponerAlDia(ahora: number) {
   await ejecutar("delete from avisos a using pedidos p where p.id = a.pedido and p.terminado_en < now() - interval '1 hour'");
 }
 
-/** Lo que está en curso, más lo que se terminó hace poco por si hay que deshacerlo. */
+/** Lo que está en curso y lo que deben las mesas, más lo que se terminó o se cobró hace poco por si hay que deshacerlo. */
 export async function pedidosEnCurso(): Promise<PedidoPanel[]> {
   return (
     await filas<Fila>(
       `select * from pedidos
        where estado not in ('entregado', 'cancelado') or terminado_en > now() - interval '10 minutes'
+         or (mesa is not null and cobrado_en is null and estado <> 'cancelado') or cobrado_en > now() - interval '10 minutes'
        order by creado_en`,
     )
   ).map(paraPanel);
@@ -224,11 +229,13 @@ export async function registrarPedido(p: RegistroRevisado, ahora: Date): Promise
     en_camino_en: p.entrega === "domicilio" ? entregado : null,
     terminado_en: entregado,
     actualizado_en: ahora,
+    mesa: p.mesa,
   };
   const f = await insertar(
     { codigo: codigoNuevo(), intento: p.intento, origen: "panel", creado_en: ahora, aceptado_en: ahora, ...cambia },
     `update set ${Object.keys(cambia).map((n) => `${n} = excluded.${n}`).join(", ")}
-     where pedidos.origen = 'panel' and pedidos.estado in ('aceptado', 'preparando')`,
+     where pedidos.origen = 'panel' and pedidos.cobrado_en is null
+       and (pedidos.estado in ('aceptado', 'preparando') or (pedidos.mesa is not null and pedidos.estado = 'entregado'))`,
   );
   return f ? paraPanel(f) : porIntento(p.intento);
 }
@@ -238,9 +245,11 @@ export async function corregirPedido(actual: PedidoPanel, p: RegistroRevisado, a
   const cambios: Record<string, unknown> = { ...columnasDe(p), envio: p.envio, actualizado_en: ahora };
   // La hora solo se corrige aquí si está apartado; en preparación se cambia desde su comanda.
   if (actual.estado === "aceptado" && p.para) Object.assign(cambios, { para: p.para, lista_a: p.para });
+  // Si ya no comen ahí, dejan la mesa.
+  if (p.entrega !== "aqui") cambios.mesa = null;
   const nombres = Object.keys(cambios);
   const f = sePuedeCorregir(actual)
-    ? await fila<Fila>(`update pedidos set ${nombres.map((n, i) => `${n} = $${i + 3}`).join(", ")} where id = $1 and estado = $2 returning *`, [
+    ? await fila<Fila>(`update pedidos set ${nombres.map((n, i) => `${n} = $${i + 3}`).join(", ")} where id = $1 and estado = $2 and cobrado_en is null returning *`, [
         actual.numero,
         actual.estado,
         ...Object.values(cambios),
@@ -294,8 +303,8 @@ export async function moverPedido(numero: number, accion: Accion, datos: Record<
 
   const nombres = Object.keys(cambios);
   const f = await fila<Fila>(
-    `update pedidos set ${nombres.map((n, i) => `${n} = $${i + 3}`).join(", ")} where id = $1 and estado = $2 returning *`,
-    [numero, actual.estado, ...Object.values(cambios)],
+    `update pedidos set ${nombres.map((n, i) => `${n} = $${i + 4}`).join(", ")} where id = $1 and estado = $2 and (cobrado_en is null) = $3 returning *`,
+    [numero, actual.estado, !actual.cobradoEn, ...Object.values(cambios)],
   );
   if (!f) throw new Falla(409, "Este pedido ya cambió. Así va ahora.", { pedido: await pedidoDelPanel(numero) });
   if (accion === "aceptar") await ejecutar("delete from intentos where pedido = $1", [numero]);

@@ -285,6 +285,13 @@ body:has(.panel, .entrar) {
   --banda: #c9cde3;
 }
 
+.comanda[data-va="listo"] {
+  --banda: #58c98b;
+}
+.comanda:is([data-va="libre"], [data-va="comiendo"]) {
+  --banda: #c9cde3;
+}
+
 .comanda > header {
   display: flex;
   flex-wrap: wrap;
@@ -692,6 +699,10 @@ body:has(.panel, .entrar) {
   font-size: 1.0625rem;
 }
 
+.registrar[data-mesa] .registrar-menu > header h2 {
+  font-size: 2.3rem;
+}
+
 .registrar-teclas {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(11.4rem, 1fr));
@@ -962,6 +973,15 @@ body:has(.panel, .entrar) {
   }
 }
 
+/* En una sola columna, el total y el botón acompañan a la cuenta mientras se ve. */
+@media (max-width: 719px) and (min-height: 500px) {
+  .registrar-cuenta > footer {
+    position: sticky;
+    bottom: calc(3.8rem + env(safe-area-inset-bottom));
+    background: var(--blanco);
+  }
+}
+
 /* Con espacio para las dos, el menú y la cuenta se mueven por separado: el botón de registrar nunca se esconde. */
 @media (min-width: 720px) and (min-height: 560px) {
   .panel[data-vista="registrar"] {
@@ -1031,6 +1051,375 @@ body:has(.panel, .entrar) {
   .registrar {
     --columnas: 4;
   }
+}
+
+/* En «Nuevo pedido», las mesas para comer ahí */
+
+.registrar-mesas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  border: 0;
+}
+
+.registrar-mesas legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.registrar-mesas label {
+  position: relative;
+}
+
+.registrar-mesas input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.registrar-mesas span {
+  display: grid;
+  place-items: center;
+  min-width: 3rem;
+  min-height: 3rem;
+  padding: 0.35rem 0.8rem 0.12rem;
+  border-radius: 0.8rem;
+  box-shadow: inset 0 0 0 2px rgb(13 18 40 / 0.55);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.registrar-mesas span[data-ocupada] {
+  background: rgb(255 255 255 / 0.65);
+}
+
+.registrar-mesas input:checked + span {
+  background: var(--noche);
+  box-shadow: none;
+  color: var(--blanco);
+}
+
+.registrar-mesas input:focus-visible + span {
+  outline: 3px solid var(--noche);
+  outline-offset: 2px;
+}
+
+/* ---------- Mesas ----------
+   Un cuadro por mesa. El color dice qué hay que hacer: apagada, está libre; encendida, algo le falta. */
+
+.mesas {
+  padding: 1.1rem var(--lado) 0;
+}
+
+.mesas > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 1.2rem;
+}
+
+.mesas h2 {
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.mesas > header p {
+  color: #c9cde3;
+  font-variant-numeric: tabular-nums;
+}
+
+.mesas > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 0.8rem;
+  margin-top: 0.9rem;
+}
+
+.mesa {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  gap: 0 0.6rem;
+  width: 100%;
+  min-height: 10rem;
+  padding: 1rem 1.1rem 0.8rem;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--noche-2);
+  color: #c9cde3;
+  line-height: 1.1;
+  text-align: start;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    background-color 200ms,
+    transform 160ms var(--salida);
+}
+
+.mesa:active {
+  transform: scale(0.97);
+}
+
+.mesa strong {
+  color: var(--blanco);
+  font-size: 3.6rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.mesa-rato {
+  justify-self: end;
+  text-align: end;
+}
+
+.mesa-total {
+  grid-column: 1 / -1;
+  align-self: end;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mesa-va {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+
+.mesa:is([data-va="preparando"], [data-va="listo"], [data-va="comiendo"]) {
+  color: var(--noche);
+}
+
+.mesa:is([data-va="preparando"], [data-va="listo"], [data-va="comiendo"]) strong {
+  color: inherit;
+}
+
+.mesa[data-va="preparando"] {
+  background: var(--farol);
+}
+
+.mesa[data-va="listo"] {
+  background: #58c98b;
+}
+
+.mesa[data-va="comiendo"] {
+  background: var(--blanco);
+}
+
+.mesa[data-a-medias] .mesa-va {
+  justify-self: start;
+  margin: 0.2rem 0 0 -0.3rem;
+  padding: 0.35rem 0.75rem 0.1rem;
+  border-radius: 99px;
+  background: var(--coral);
+  color: var(--noche);
+}
+
+.mesa[data-a-medias]:not([data-va="libre"]) .mesa-va {
+  background: var(--noche);
+  color: var(--blanco);
+}
+
+@media (hover: hover) {
+  .mesa[data-va="libre"]:hover {
+    background: var(--noche-3);
+  }
+}
+
+.mesas-cuantas .cantidad {
+  justify-self: start;
+  width: 11rem;
+  height: 3.8rem;
+  margin: 1.6rem 0 1.4rem;
+  background: var(--noche-2);
+  font-size: 1.6rem;
+}
+
+.mesas-cuantas .cantidad button {
+  width: 3.8rem;
+}
+
+/* La cuenta de una mesa */
+
+.comanda > .mesa-banda {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.mesa-banda p {
+  line-height: 1.15;
+}
+
+.mesa-banda strong {
+  display: block;
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+.mesa-banda .boton-texto {
+  flex: none;
+  font-size: 1.0625rem;
+}
+
+.registrar-cuenta .comanda-cuerpo > div > h3 {
+  font-size: 1.1875rem;
+  line-height: 1.15;
+}
+
+.mesa-ojo {
+  margin-top: 0.5rem;
+  padding: 0.7rem 0.9rem 0.5rem;
+  border-radius: 0.7rem;
+  background: #ffe9c7;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+}
+
+.mesa-pedidos h3 {
+  margin-bottom: 0.6rem;
+}
+
+.mesa-pedidos > ul > li {
+  padding-block: 0.6rem 0.5rem;
+}
+
+.mesa-pedidos > ul > li:first-child {
+  padding-top: 0;
+}
+
+.mesa-pedidos > ul > li + li {
+  border-top: 1px solid var(--linea);
+}
+
+.registrar-lista ~ .mesa-pedidos {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--linea);
+}
+
+.mesa-pedidos li > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.mesa-pedidos li > div p {
+  color: var(--gris);
+}
+
+.mesa-pedidos li > div strong {
+  display: inline-block;
+  color: var(--noche);
+}
+
+.mesa-pedidos li > div strong::first-letter {
+  text-transform: uppercase;
+}
+
+.mesa-pedidos .boton-texto {
+  flex: none;
+  padding-block: 0.7em 0.5em;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+
+.mesa-pedidos li ul li {
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  padding-block: 0.15rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.mesa-pedidos li ul span:first-child {
+  font-weight: 700;
+}
+
+.mesa-pedidos li > .boton-texto + .boton-texto {
+  margin-left: 1.5rem;
+}
+
+/* Cobrar */
+
+.cobrar-total {
+  font-size: 4.6rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+}
+
+.aviso .comanda-minutos {
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+}
+
+.aviso .cobrar-forma {
+  grid-template-columns: repeat(3, auto);
+}
+
+.aviso .cobrar-forma span {
+  padding-inline: 0.3rem;
+  font-size: clamp(1rem, 4.4vw, 1.1875rem);
+}
+
+.cobrar-cambio {
+  min-height: 3.4rem;
+  padding: 0.95rem 1rem 0.7rem;
+  border-radius: 0.8rem;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.cobrar-cambio:not(:empty) {
+  background: #cdf0dc;
+}
+
+.cobrar-cambio[data-falta] {
+  background: #ffe9c7;
+}
+
+.escoger-mesa {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.6rem;
+  margin-block: 0.25rem 0.5rem;
+}
+
+.escoger-mesa button {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  min-height: 5rem;
+  padding: 0.8rem 0.8rem 0.5rem;
+  border: 0;
+  border-radius: 0.8rem;
+  background: none;
+  box-shadow: inset 0 0 0 2px #b9bccb;
+  color: var(--gris);
+  font-size: 1.0625rem;
+  line-height: 1.1;
+  text-align: start;
+}
+
+.escoger-mesa button[data-ocupada] {
+  background: #ffe9c7;
+  box-shadow: none;
+  color: var(--noche);
+}
+
+.escoger-mesa strong {
+  color: var(--noche);
+  font-size: 1.9rem;
+  line-height: 1;
 }
 
 .aviso .fichas {
@@ -1115,6 +1504,15 @@ body:has(.panel, .entrar) {
   color: #c9cde3;
 }
 
+.historial-total p > span {
+  display: block;
+}
+
+.historial-total p > span + span {
+  margin-top: 0.15rem;
+  color: var(--farol);
+}
+
 .historial-nada {
   padding: 1.5rem 0;
   color: #c9cde3;
@@ -1187,6 +1585,15 @@ summary:has([data-estado="cancelado"]) .historial-pesos {
 
 .historial-lista details > div > * {
   width: 100%;
+}
+
+.historial-lista details > div > div {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.historial-lista details h3 {
+  font-size: 1.1875rem;
 }
 
 .historial-lista details > div > .boton-texto {
@@ -1263,6 +1670,13 @@ fieldset.ajuste .comanda-minutos {
 div.ajuste input {
   flex: none;
   width: 7rem !important;
+}
+
+.ajuste .cantidad {
+  flex: none;
+  width: 9rem;
+  height: 3rem;
+  background: var(--noche-2);
 }
 
 .interruptor-riel {
@@ -1662,14 +2076,15 @@ div.ajuste input {
     bottom: 0;
     left: 0;
     display: grid;
-    grid-template-columns: repeat(3, 1fr) auto;
+    grid-template-columns: repeat(4, auto) auto;
+    justify-content: space-around;
     gap: 0;
     padding: 0.4rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom));
     background: var(--noche-2);
   }
   .panel-cabeza nav button {
     justify-content: center;
-    padding-inline: 0.5rem;
+    padding-inline: 1.1rem;
   }
   .franja:not([data-tono="llama"]) {
     flex-direction: column;
@@ -1717,10 +2132,27 @@ div.ajuste input {
 }
 
 @media (max-width: 639px) {
+  .panel-cabeza nav button {
+    gap: 0.3rem;
+    padding-inline: clamp(0.35rem, 2.4vw, 1rem);
+    font-size: clamp(0.9rem, 4.5vw, 1.1875rem);
+  }
   .panel-cabeza nav .panel-nuevo {
     width: 3rem;
-    margin-left: 0.3rem;
+    margin-left: 0;
     padding: 0;
+  }
+  .mesas > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .mesa {
+    min-height: 9rem;
+    padding: 0.9rem 0.9rem 0.7rem;
+    font-size: 1.0625rem;
+  }
+  .mesa strong {
+    font-size: 3rem;
   }
   .panel-nuevo .icono {
     margin: 0;
@@ -1792,7 +2224,7 @@ div.ajuste input {
     padding-inline: 0.75rem;
   }
   .panel-cabeza nav button {
-    padding-inline: 0.25rem;
+    padding-inline: 0.3rem;
   }
 }
 

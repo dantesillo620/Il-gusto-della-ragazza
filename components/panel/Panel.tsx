@@ -4,9 +4,12 @@ import { Activity, startTransition, useEffect, useRef, useState, ViewTransition 
 import { useReloj } from "@/lib/ahora";
 import { registrarAvisos, permiso, useSoporte } from "@/lib/avisos";
 import { api, ErrorDeApi, mensajeDe } from "@/lib/cliente";
-import { alHacer, terminado, type Accion, type EstadoPedido, type PedidoPanel } from "@/lib/estados";
+import { pesos } from "@/lib/datos";
+import { alHacer, porCobrar, terminado, type Accion, type EstadoPedido, type PedidoPanel } from "@/lib/estados";
 import { cuandoEs, estadoEn, MINUTO, modoVigente } from "@/lib/horario";
+import { cuentasDe, mesasQueHay, quienEs } from "@/lib/mesas";
 import { usePreferencias } from "@/lib/preferencias";
+import { sumar } from "@/lib/solicitud";
 import { useSondeo } from "@/lib/sondeo";
 import { disponibilidad, type Tienda } from "@/lib/tienda";
 import { despertarTimbre, usePantallaEncendida, useTimbre } from "@/lib/timbre";
@@ -15,8 +18,12 @@ import { Logo } from "../Logo";
 import { Ajustes } from "./Ajustes";
 import { ActivarAvisos } from "./ActivarAvisos";
 import { CancelarPedido } from "./Cancelar";
+import type { Cobro } from "./Cobrar";
 import { Comanda, type Mover } from "./Comanda";
+import { EscogerMesa } from "./EscogerMesa";
 import { Historial } from "./Historial";
+import { Mesa, sinBorrador, type Borrador } from "./Mesa";
+import { Mesas } from "./Mesas";
 import { hastaCuando, ModoDeLaTienda } from "./Modo";
 import { Registrar } from "./Registrar";
 
@@ -36,17 +43,23 @@ const lados: Grupo[][] = [
 
 const vistas = [
   ["pedidos", "Pedidos"],
+  ["mesas", "Mesas"],
   ["historial", "Historial"],
   ["ajustes", "Ajustes"],
 ] as const;
 
+const cual = (p: PedidoPanel) => (p.mesa ? `Lo de la mesa ${p.mesa}` : `El pedido ${p.numero}`);
+
 const hecho: Partial<Record<Accion | "hora", (p: PedidoPanel) => string>> = {
-  empezar: (p) => `El pedido ${p.numero} pasó a preparación.`,
-  lista: (p) => `El pedido ${p.numero} está listo.`,
-  salio: (p) => `El pedido ${p.numero} va en camino.`,
-  entregar: (p) => `El pedido ${p.numero} quedó entregado.`,
-  cancelar: (p) => `Cancelaste el pedido ${p.numero}.`,
+  empezar: (p) => `${cual(p)} pasó a preparación.`,
+  lista: (p) => `${cual(p)} está listo.`,
+  salio: (p) => `${cual(p)} va en camino.`,
+  entregar: (p) => `${cual(p)} quedó entregado.`,
+  cancelar: (p) => (p.mesa ? `Lo quitaste de la mesa ${p.mesa}.` : `Cancelaste el pedido ${p.numero}.`),
 };
+
+/** Lo que se va a pasar a una mesa. */
+type Mudanza = { titulo: string; /** Cómo se dice al terminar. */ que: string; de: number | null; pedidos: number[]; /** Se cambia la mesa entera, con lo que falte mandar. */ entera?: boolean };
 
 /** Cuántos esperan respuesta, en la pestaña y en el ícono de la pantalla de inicio. */
 function marcarPendientes(n: number) {
@@ -67,6 +80,10 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
   const [ahora, ajustarReloj] = useReloj(inicial.ahora);
   const [vista, setVista] = useState<(typeof vistas)[number][0] | "registrar">("pedidos");
   const [corrigiendo, setCorrigiendo] = useState<PedidoPanel | null>(null);
+  /** La mesa abierta, y lo que falta mandar de cada una. */
+  const [mesa, setMesa] = useState<number | null>(null);
+  const [borradores, setBorradores] = useState<Record<number, Borrador>>({});
+  const [mudanza, setMudanza] = useState<Mudanza | null>(null);
   /** Cada pedido que se registra empieza en blanco. */
   const [borrador, setBorrador] = useState(0);
   const [sinConexion, setSinConexion] = useState(false);
@@ -74,13 +91,13 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
   const [hayOtra, setHayOtra] = useState(false);
   const [ocupados, setOcupados] = useState<number[]>([]);
   const [cancelando, setCancelando] = useState<PedidoPanel | null>(null);
-  const [nota, setNota] = useState<{ texto: string; deshacer?: PedidoPanel } | null>(null);
+  const [nota, setNota] = useState<{ texto: string; deshacer?: () => void } | null>(null);
   /** Números de pedido que alguien ya vio: su timbre no vuelve a sonar. */
   const [vistos, setVistos] = useState<number[]>([]);
   const [despierto, setDespierto] = useState(false);
   const cambios = useRef(0);
-  /** El intento del último registro que se quedó sin respuesta. */
-  const perdido = useRef<string | null>(null);
+  /** El último registro que se quedó sin respuesta. */
+  const perdido = useRef<{ intento: string; deMesa: boolean } | null>(null);
   const prefiere = usePreferencias();
   const soporte = useSoporte();
 
@@ -90,23 +107,38 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
   const visibles = pedidos.filter((p) => !terminado(p.estado) || (p.canceladoPor === "cliente" && !vistos.includes(p.numero)));
   const nuevos = visibles.filter((p) => p.estado === "nuevo");
   const llaman = visibles.filter((p) => (p.estado === "nuevo" || p.estado === "cancelado") && !vistos.includes(p.numero));
-  const hayMovimiento = estado.abierto || visibles.some((p) => !p.para || Date.parse(p.para) - ahora < 120 * MINUTO);
+  const cuentas = cuentasDe(pedidos);
+  // Una cuenta que se quedó abierta desde ayer no debe tener despierta a la base de datos.
+  const hayMovimiento =
+    estado.abierto || visibles.some((p) => !p.para || Date.parse(p.para) - ahora < 120 * MINUTO) || pedidos.some((p) => porCobrar(p) && ahora - Date.parse(p.creadoEn) < 360 * MINUTO);
 
-  const irA = (v: typeof vista, corregir: PedidoPanel | null = null) => {
+  const alInicio = () => window.scrollTo({ top: 0, behavior: "instant" });
+
+  const irA = (v: typeof vista, corregir: PedidoPanel | null = null, abrir: number | null = null) => {
     setVista(v);
     setCorrigiendo(corregir);
+    setMesa(abrir);
     // El aviso de lo último que se hizo taparía las teclas.
-    if (v === "registrar") setNota(null);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    if (v === "registrar" || abrir) setNota(null);
+    alInicio();
   };
 
-  const alRegistrar = (p: PedidoPanel) => {
+  /** Al terminar con una mesa se vuelve a ver todas, si no se fueron ya a otro lado. */
+  const cerrarMesa = (n: number) => {
+    setMesa((m) => (m === n ? null : m));
+    alInicio();
+  };
+
+  const alRegistrar = (p: PedidoPanel, deMesa = false) => {
     cambios.current++;
     perdido.current = null;
     startTransition(() => setPedidos((l) => [...l.filter((x) => x.numero !== p.numero), p]));
-    setBorrador((n) => n + 1);
-    setNota({ texto: `El pedido ${p.numero} quedó registrado ${p.estado === "entregado" ? "como entregado." : `para ${cuandoEs(new Date(p.listaA!), new Date(ahora))}`}` });
-    if (vista === "registrar" && !corrigiendo) irA("pedidos");
+    if (deMesa) setBorradores((b) => Object.fromEntries(Object.entries(b).filter(([, x]) => x.intento !== p.intento)));
+    else setBorrador((n) => n + 1);
+    const cuando = p.estado === "entregado" ? "como entregado." : `para ${cuandoEs(new Date(p.listaA!), new Date(ahora))}`;
+    setNota({ texto: !p.mesa ? `El pedido ${p.numero} quedó registrado ${cuando}` : p.estado === "entregado" ? `Lo sumaste a la cuenta de la mesa ${p.mesa}.` : `La cocina ya tiene lo de la mesa ${p.mesa}.` });
+    if (deMesa) cerrarMesa(p.mesa!);
+    else if (vista === "registrar" && !corrigiendo) irA(p.mesa ? "mesas" : "pedidos");
   };
 
   const consultar = async () => {
@@ -116,8 +148,9 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
       setSinConexion(false);
       setHayOtra(r.version !== inicial.version);
       ajustarReloj(r.ahora);
-      const rescatado = r.pedidos.find((p) => p.intento === perdido.current);
-      if (rescatado) return alRegistrar(rescatado);
+      const buscado = perdido.current;
+      const rescatado = buscado && r.pedidos.find((p) => p.intento === buscado.intento);
+      if (rescatado) return alRegistrar(rescatado, buscado.deMesa);
       // Si mientras tanto se movió un pedido desde aquí, esta respuesta ya es vieja.
       if (version !== cambios.current) return;
       setTienda(r.tienda);
@@ -165,7 +198,7 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
     setTienda(t);
   };
 
-  const reemplazar = (p: PedidoPanel) => startTransition(() => setPedidos((l) => l.map((x) => (x.numero === p.numero ? p : x))));
+  const reemplazar = (...nuevos: PedidoPanel[]) => startTransition(() => setPedidos((l) => l.map((x) => nuevos.find((p) => p.numero === x.numero) ?? x)));
 
   const mover: Mover = async (p, accion, datos) => {
     if (ocupados.includes(p.numero)) return;
@@ -175,7 +208,7 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
       const r = await api<{ pedido: PedidoPanel }>(`panel/pedidos/${p.numero}`, "POST", { accion, desde: p.estado, ...datos });
       reemplazar(r.pedido);
       const texto = hecho[accion]?.(r.pedido);
-      setNota(texto ? { texto, deshacer: alHacer("regresar", r.pedido) ? r.pedido : undefined } : null);
+      setNota(texto ? { texto, deshacer: alHacer("regresar", r.pedido) ? () => mover(r.pedido, "regresar") : undefined } : null);
     } catch (e) {
       const texto = alFallar(e);
       if (e instanceof ErrorDeApi && e.datos.pedido) reemplazar(e.datos.pedido as PedidoPanel);
@@ -188,14 +221,59 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
   const alCorregir = (p: PedidoPanel) => {
     cambios.current++;
     reemplazar(p);
-    setNota({ texto: `Corregiste el pedido ${p.numero}.` });
-    irA("pedidos");
+    if (p.mesa) setCorrigiendo(null);
+    else irA("pedidos");
+    setNota({ texto: p.mesa ? `Corregiste la cuenta de la mesa ${p.mesa}.` : `Corregiste el pedido ${p.numero}.` });
   };
+
+  /** Lo que se hace con una cuenta. Si no se pudo, dice por qué y vuelve a preguntar cómo quedó. */
+  const enCuenta = async (datos: { accion: "cobrar" | "deshacer" | "pasar"; mesa: number | null; pedidos?: number[]; pago?: string; total?: number }) => {
+    cambios.current++;
+    try {
+      const r = await api<{ pedidos: PedidoPanel[] }>("panel/mesas", "POST", datos);
+      cambios.current++;
+      reemplazar(...r.pedidos);
+      return r.pedidos.map((p) => p.numero);
+    } catch (e) {
+      setNota({ texto: alFallar(e) });
+      await consultar();
+      return null;
+    }
+  };
+
+  const cobrar = async (n: number, { pago, total, cambio }: Cobro) => {
+    const cobrados = await enCuenta({ accion: "cobrar", mesa: n, pago, total });
+    if (!cobrados) return;
+    cerrarMesa(n);
+    setNota({ texto: `La mesa ${n} pagó ${pesos(total)}.${cambio ? ` Dales ${pesos(cambio)} de cambio.` : ""}`, deshacer: () => enCuenta({ accion: "deshacer", mesa: n, pedidos: cobrados }) });
+  };
+
+  /** Lo que falta mandar de una mesa se va con ella y se junta con lo que faltara mandar de la otra. */
+  const pasarBorrador = (de: number, a: number) =>
+    setBorradores(({ [de]: va, ...resto }) => {
+      if (!va) return resto;
+      const { [a]: esta = sinBorrador } = resto;
+      return { ...resto, [a]: { renglones: va.renglones.reduce((l, r) => sumar(l, r.clave, r.cantidad), esta.renglones), nota: [esta.nota, va.nota].filter(Boolean).join(". "), intento: va.intento ?? esta.intento } };
+    });
+
+  const pasar = async ({ que, de, pedidos, entera }: Mudanza, a: number) => {
+    const mudar = async (desde: number | null, hacia: number | null) => {
+      if (pedidos.length && !(await enCuenta({ accion: "pasar", mesa: hacia, pedidos }))) return false;
+      if (!entera || !desde || !hacia) return true;
+      pasarBorrador(desde, hacia);
+      setMesa((m) => (m === desde ? hacia : m));
+      return true;
+    };
+    if (await mudar(de, a)) setNota({ texto: `${que} la mesa ${a}.`, deshacer: () => mudar(a, de) });
+  };
+
+  /** Si mientras tanto lo cobraron, lo quitaron o lo pasaron a otra mesa, ya no hay qué corregir. */
+  const arreglando = mesa ? cuentas.get(mesa)?.find((p) => p.numero === corrigiendo?.numero) : undefined;
 
   const callar = () => setVistos((l) => [...l, ...llaman.map((p) => p.numero)]);
 
   return (
-    <div className="panel" data-vista={vista}>
+    <div className="panel" data-vista={vista === "mesas" && mesa ? "registrar" : vista}>
       <header className="panel-cabeza">
         <Logo forma="nombre" titulo="Il gusto della ragazza" className="panel-logo" />
         <ModoDeLaTienda tienda={tienda} ahora={new Date(ahora)} alCambiar={cambiarTienda} verCalendario={() => irA("ajustes")} />
@@ -271,7 +349,17 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
                         {suyos.map((p) => (
                           <ViewTransition key={p.numero} name={`comanda-${p.numero}`}>
                             <div>
-                              <Comanda pedido={p} ahora={ahora} tienda={tienda} ocupado={ocupados.includes(p.numero)} mover={mover} corregir={(x) => irA("registrar", x)} cancelar={setCancelando} />
+                              <Comanda
+                                pedido={p}
+                                ahora={ahora}
+                                tienda={tienda}
+                                ocupado={ocupados.includes(p.numero)}
+                                otraVez={porCobrar(p) && cuentas.get(p.mesa!)![0].numero < p.numero}
+                                mover={mover}
+                                corregir={(x) => (x.mesa ? irA("mesas", x, x.mesa) : irA("registrar", x))}
+                                sentar={(x) => setMudanza({ titulo: "¿En qué mesa están?", que: `Lo de ${quienEs(x)} quedó en`, de: null, pedidos: [x.numero] })}
+                                cancelar={setCancelando}
+                              />
                               {p.estado === "cancelado" && (
                                 <button type="button" className="boton-texto comanda-enterado" onClick={() => setVistos((l) => [...l, p.numero])}>
                                   Enterado
@@ -303,18 +391,51 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
               )}
             </div>
           ))}
+        {vista === "mesas" && !mesa && <Mesas tienda={tienda} cuentas={cuentas} borradores={borradores} ahora={ahora} alAbrir={(n) => irA("mesas", null, n)} alCambiar={cambiarTienda} />}
+        {vista === "mesas" && mesa && (
+          <Mesa
+            key={`${mesa}-${arreglando?.numero}`}
+            mesa={mesa}
+            cuenta={cuentas.get(mesa) ?? []}
+            tienda={tienda}
+            ahora={ahora}
+            borrador={borradores[mesa] ?? sinBorrador}
+            alCambiar={(b) => {
+              // Si lo que se perdió sí llegó, ya no es lo que dice aquí: al mandarlo se corrige.
+              if (perdido.current?.intento === borradores[mesa]?.intento) perdido.current = null;
+              setBorradores((l) => ({ ...l, [mesa]: b }));
+            }}
+            corrigiendo={arreglando}
+            corregir={(p) => irA("mesas", p, mesa)}
+            alGuardar={(p) => (arreglando ? alCorregir(p) : alRegistrar(p, true))}
+            alPerderse={(intento) => {
+              perdido.current = { intento, deMesa: true };
+            }}
+            alCobrar={(cobro) => cobrar(mesa, cobro)}
+            pasar={(p) =>
+              setMudanza(
+                p
+                  ? { titulo: "¿De qué mesa es?", que: "Lo pasaste a", de: mesa, pedidos: [p.numero] }
+                  : { titulo: "¿A cuál se cambian?", que: `Pasaste la mesa ${mesa} a`, de: mesa, pedidos: (cuentas.get(mesa) ?? []).map((x) => x.numero), entera: true },
+              )
+            }
+            quitar={setCancelando}
+            alSalir={() => irA("mesas")}
+          />
+        )}
         {vista === "registrar" && corrigiendo && (
-          <Registrar key={`corregir-${corrigiendo.numero}`} tienda={tienda} ahora={new Date(ahora)} pedido={corrigiendo} alGuardar={alCorregir} alSalir={() => irA("pedidos")} />
+          <Registrar key={`corregir-${corrigiendo.numero}`} tienda={tienda} cuentas={cuentas} ahora={new Date(ahora)} pedido={corrigiendo} alGuardar={alCorregir} alSalir={() => irA("pedidos")} />
         )}
         {/* Si a medio registrar hay que contestar otro pedido, lo que se llevaba no se pierde. */}
         <Activity mode={vista === "registrar" && !corrigiendo ? "visible" : "hidden"}>
           <Registrar
             key={borrador}
             tienda={tienda}
+            cuentas={cuentas}
             ahora={new Date(ahora)}
-            alGuardar={alRegistrar}
+            alGuardar={(p) => alRegistrar(p)}
             alPerderse={(intento) => {
-              perdido.current = intento;
+              perdido.current = intento ? { intento, deMesa: false } : null;
             }}
             alSalir={() => {
               // Si el que se perdió sí llegó, aparecerá en el tablero sin tocar el que empiecen ahora.
@@ -337,7 +458,7 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
                 className="boton-texto"
                 onClick={() => {
                   setNota(null);
-                  mover(nota.deshacer!, "regresar");
+                  nota.deshacer!();
                 }}
               >
                 Deshacer
@@ -348,6 +469,9 @@ export function Panel({ inicial, llave }: { inicial: { pedidos: PedidoPanel[]; t
       </div>
 
       {cancelando && <CancelarPedido pedido={cancelando} alCerrar={() => setCancelando(null)} alCancelar={(motivo) => mover(cancelando, "cancelar", { motivo })} />}
+      {mudanza && (
+        <EscogerMesa titulo={mudanza.titulo} mesas={mesasQueHay(tienda.mesas, cuentas).filter((n) => n !== mudanza.de)} cuentas={cuentas} alEscoger={(n) => pasar(mudanza, n)} alCerrar={() => setMudanza(null)} />
+      )}
       <span className="solo-lector" aria-live="assertive">
         {nuevos.length ? `${nuevos.length} por contestar. El último, de ${nuevos.at(-1)!.nombre}.` : ""}
       </span>

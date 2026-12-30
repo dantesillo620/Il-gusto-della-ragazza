@@ -7,6 +7,7 @@ import { avisarCliente, avisarPanel, llavePublica, suscribirCliente, suscribirPa
 import { ejecutar, fila, filas } from "@/lib/servidor/bd";
 import { intentosDe, anotarIntento } from "@/lib/servidor/limites";
 import { avisoDePedido, avisoParaCliente, cambiarHora, cancelarComoCliente, corregirPedido, crearPedido, moverPedido, pedidoDelCliente, pedidosDelDia, pedidosEnCurso, pedidosSinAtender, ponerAlDia, registrarPedido } from "@/lib/servidor/pedidos";
+import { cobrarMesa, deshacerCobro, pasarAMesa } from "@/lib/servidor/mesas";
 import { cifrarClave, claveCorrecta, claveGuardada, enlaceVigente, equipos, estrenarClave, huella } from "@/lib/servidor/sesion";
 import { ajustarTienda, consultarTienda } from "@/lib/servidor/tienda";
 import { revisar, revisarRegistro, type Registro, type Solicitud } from "@/lib/solicitud";
@@ -237,6 +238,121 @@ describe("pedidos que registra la pizzería", () => {
     await ponerAlDia(Date.now() + 60 * 60_000);
     const f = await fila<Record<string, unknown>>("select nombre, direccion, nota, subtotal from pedidos where id = $1", [p.numero]);
     assert.deepEqual(f, { nombre: "Cliente", direccion: null, nota: null, subtotal: 220 });
+  });
+});
+
+describe("mesas", () => {
+  const pedir = (mesa: number | null, cambios: Partial<Registro> = {}, ahora = jueves) => {
+    const { pedido, errores } = revisarRegistro(
+      { intento: randomUUID(), renglones: [{ clave: "casa:hawaiana", cantidad: 1 }], subtotal: 220, entrega: "aqui", mesa, minutos: 20, pago: "efectivo", ...cambios },
+      ahora,
+    );
+    assert.deepEqual(errores, undefined);
+    return registrarPedido(pedido!, ahora);
+  };
+  const refrescos = { renglones: [{ clave: "bebida:refresco", cantidad: 2 }], subtotal: 50, entregado: true };
+  const numeros = (l: { numero: number }[]) => l.map((p) => p.numero).sort((a, b) => a - b);
+
+  it("cada cosa que piden va aparte a la cocina, y se cobra todo junto", async () => {
+    const pizza = await pedir(3);
+    const tomar = await pedir(3, refrescos);
+    const otraMesa = await pedir(4);
+    assert.deepEqual([pizza.mesa, pizza.estado, tomar.estado, tomar.cobradoEn], [3, "preparando", "entregado", null]);
+    const cobrados = await cobrarMesa(3, "tarjeta", 270, jueves);
+    assert.deepEqual(numeros(cobrados), [pizza.numero, tomar.numero]);
+    for (const p of cobrados) assert.deepEqual([p.pago, p.cobradoEn], ["tarjeta", jueves.toISOString()]);
+    // Si pagan antes de que salga, la cocina todavía lo ve.
+    assert.equal((await moverPedido(pizza.numero, "lista", {}, jueves)).estado, "listo");
+    assert.equal((await fila<{ n: number }>("select count(*) as n from pedidos where cobrado_en is null"))!.n, 1);
+    assert.equal(otraMesa.cobradoEn, null);
+  });
+
+  it("no cobra otra cantidad que la que se vio, ni dos veces", async () => {
+    await pedir(3);
+    await assert.rejects(cobrarMesa(3, "efectivo", 200, jueves), falla(409));
+    await pedir(3, refrescos);
+    await assert.rejects(cobrarMesa(3, "efectivo", 220, jueves), falla(409));
+    const intentos = await Promise.allSettled(Array.from({ length: 4 }, () => cobrarMesa(3, "efectivo", 270, jueves)));
+    assert.equal(intentos.filter((r) => r.status === "fulfilled").length, 1);
+    await assert.rejects(cobrarMesa(3, "efectivo", 0, jueves), falla(409));
+    for (const [mesa, pago, total] of [[0, "efectivo", 1], [61, "efectivo", 1], ["3", "efectivo", 1], [3, "vales", 1], [3, "efectivo", "1"], [3, "efectivo", 1.5]]) await assert.rejects(cobrarMesa(mesa, pago, total, jueves), falla(400));
+  });
+
+  it("un cobro se deshace, si no han llegado otros a esa mesa", async () => {
+    await pedir(3);
+    const cobrados = numeros(await cobrarMesa(3, "efectivo", 220, jueves));
+    const abiertos = await deshacerCobro(3, cobrados, jueves);
+    assert.deepEqual([numeros(abiertos), abiertos[0].cobradoEn], [cobrados, null]);
+    await cobrarMesa(3, "efectivo", 220, jueves);
+    await pedir(3);
+    await assert.rejects(deshacerCobro(3, cobrados, jueves), falla(409));
+    await assert.rejects(deshacerCobro(4, cobrados, jueves), falla(409));
+    for (const malos of [[], "101", [1.5], ["101"], null]) await assert.rejects(deshacerCobro(3, malos, jueves), falla(400));
+    await assert.rejects(pasarAMesa(3, [Number.MAX_SAFE_INTEGER], jueves), falla(409));
+  });
+
+  it("se cambian de mesa, se juntan y se sienta a quien pidió en la página", async () => {
+    const [a, b] = [await pedir(3), await pedir(5)];
+    const web = await moverPedido((await crear({ entrega: "aqui" })).numero, "aceptar", { minutos: 30 }, jueves);
+    assert.equal((await pasarAMesa(5, [a.numero], jueves))[0].mesa, 5);
+    assert.equal((await pasarAMesa(5, [web.numero], jueves))[0].mesa, 5);
+    assert.deepEqual(numeros(await cobrarMesa(5, "efectivo", 220 + 220 + 560, jueves)), numeros([a, b, web]));
+    await assert.rejects(pasarAMesa(6, [a.numero], jueves), falla(409));
+  });
+
+  it("no sienta lo que es para llevar, lo que falta contestar ni lo que ya se comieron", async () => {
+    const llevar = await pedir(null, { entrega: "llevar" });
+    const nuevo = await crear({ entrega: "aqui" });
+    const comido = await pedir(null, { entregado: true });
+    for (const p of [llevar, nuevo, comido]) await assert.rejects(pasarAMesa(3, [p.numero], jueves), falla(409));
+    await assert.rejects(pasarAMesa(undefined, [llevar.numero], jueves), falla(400));
+    // Se puede deshacer: vuelve a quedar sin mesa.
+    const suelto = await pedir(null);
+    await pasarAMesa(3, [suelto.numero], jueves);
+    assert.equal((await pasarAMesa(null, [suelto.numero], jueves))[0].mesa, null);
+  });
+
+  it("si se repite el envío no se duplica en la cuenta, aunque ya se haya servido o cobrado", async () => {
+    const intento = randomUUID();
+    const p = await pedir(3, { ...refrescos, intento });
+    const otra = await pedir(3, { ...refrescos, intento, renglones: [{ clave: "bebida:refresco", cantidad: 3 }], subtotal: 75 });
+    assert.deepEqual([otra.numero, otra.subtotal], [p.numero, 75]);
+    await cobrarMesa(3, "efectivo", 75, jueves);
+    const tarde = await pedir(3, { ...refrescos, intento });
+    assert.deepEqual([tarde.numero, tarde.subtotal, tarde.cobradoEn], [p.numero, 75, jueves.toISOString()]);
+  });
+
+  it("lo servido se corrige o se quita mientras no paguen", async () => {
+    const [a, b] = [await pedir(3, refrescos), await pedir(3, refrescos)];
+    const { pedido } = revisarRegistro({ intento: a.intento, renglones: [{ clave: "bebida:refresco", cantidad: 1 }], subtotal: 25, entrega: "aqui", mesa: 9, minutos: 20, pago: "efectivo" }, jueves, a);
+    const c = await corregirPedido(a, pedido!, jueves);
+    // Corregir no lo cambia de mesa ni de estado.
+    assert.deepEqual([c.subtotal, c.mesa, c.estado], [25, 3, "entregado"]);
+    assert.equal((await moverPedido(b.numero, "cancelar", { motivo: "Se registró por error" }, jueves)).estado, "cancelado");
+    // Si al final se lo llevan, deja de estar en la mesa.
+    const { pedido: llevar } = revisarRegistro({ intento: randomUUID(), renglones: refrescos.renglones, subtotal: 50, entrega: "llevar", minutos: 20, pago: "efectivo" }, jueves);
+    assert.equal((await corregirPedido(await pedir(3), llevar!, jueves)).mesa, null);
+    await cobrarMesa(3, "efectivo", 25, jueves);
+    await assert.rejects(corregirPedido(c, pedido!, jueves), falla(409));
+    await assert.rejects(moverPedido(c.numero, "cancelar", { motivo: "Se registró por error" }, jueves), falla(409));
+  });
+
+  it("una cuenta que se quedó abierta no se cierra sola ni se pierde de vista", async () => {
+    const [debe, pago] = [await pedir(3), await pedir(4)];
+    await cobrarMesa(4, "efectivo", 220, jueves);
+    await ejecutar("update pedidos set creado_en = now() - interval '1 day', actualizado_en = now() - interval '1 day', lista_a = now() - interval '1 day', cobrado_en = cobrado_en - interval '30 days'");
+    await ponerAlDia(new Date("2035-01-01T12:00:00-06:00").getTime());
+    await ejecutar("update pedidos set terminado_en = now() - interval '1 hour'");
+    const [quedo, ...nadaMas] = await pedidosEnCurso();
+    assert.deepEqual([quedo.numero, quedo.estado, quedo.cobradoEn, nadaMas], [debe.numero, "entregado", null, []]);
+    assert.notEqual(pago.numero, debe.numero);
+  });
+
+  it("en Ajustes se dice cuántas hay", async () => {
+    assert.equal((await ajustarTienda({ mesas: 8 }, jueves)).mesas, 8);
+    assert.equal((await consultarTienda()).mesas, 8);
+    for (const mesas of [-1, 61, 2.5, "8", null]) await assert.rejects(ajustarTienda({ mesas }, jueves), falla(400));
+    assert.equal((await ajustarTienda({ mesas: 0 }, jueves)).mesas, 0);
   });
 });
 

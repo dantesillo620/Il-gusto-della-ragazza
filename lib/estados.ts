@@ -8,7 +8,7 @@ import type { Pago } from "./datos";
  *   nuevo → aceptado → preparando …          si lo pidieron para más tarde
  *   listo → en_camino → entregado            si es a domicilio
  *
- * Se puede cancelar en cualquier punto antes de entregarlo.
+ * Se puede cancelar en cualquier punto antes de entregarlo. Lo de una mesa, hasta que paguen: ver `lib/mesas.ts`.
  */
 export type EstadoPedido = "nuevo" | "aceptado" | "preparando" | "listo" | "en_camino" | "entregado" | "cancelado";
 
@@ -16,10 +16,14 @@ export type Accion = "aceptar" | "empezar" | "lista" | "salio" | "entregar" | "c
 
 export const terminado = (e: EstadoPedido) => e === "entregado" || e === "cancelado";
 
-type Datos = { estado: EstadoPedido; entrega: Entrega; para: string | Date | null };
+type Datos = { estado: EstadoPedido; entrega: Entrega; para: string | Date | null; mesa?: number | null; cobradoEn?: string | null };
+
+/** Está en la cuenta de una mesa que todavía no paga. */
+export const porCobrar = ({ estado, mesa, cobradoEn }: Pick<Datos, "estado" | "mesa" | "cobradoEn">) => Boolean(mesa) && !cobradoEn && estado !== "cancelado";
 
 /** A qué estado lleva una acción, o null si no aplica en este momento. */
-export function alHacer(accion: Accion, { estado, entrega, para }: Datos): EstadoPedido | null {
+export function alHacer(accion: Accion, pedido: Datos): EstadoPedido | null {
+  const { estado, entrega, para } = pedido;
   const domicilio = entrega === "domicilio";
   switch (accion) {
     case "aceptar":
@@ -33,7 +37,7 @@ export function alHacer(accion: Accion, { estado, entrega, para }: Datos): Estad
     case "entregar":
       return estado === "en_camino" || estado === "listo" ? "entregado" : null;
     case "cancelar":
-      return terminado(estado) ? null : "cancelado";
+      return terminado(estado) && !porCobrar(pedido) ? null : "cancelado";
     case "regresar":
       if (estado === "preparando" && para) return "aceptado";
       if (estado === "listo") return "preparando";
@@ -89,11 +93,19 @@ export type PedidoPanel = PedidoCliente & {
   telefono: string | null;
   referencias: string | null;
   ubicacion: { lat: number; lng: number } | null;
+  /** En qué mesa están, si comen ahí. */
+  mesa: number | null;
+  /** Cuándo pagó la mesa. */
+  cobradoEn: string | null;
   actualizadoEn: string;
 };
 
-/** Lo que registró la pizzería se puede corregir mientras no salga. Lo que mandó un cliente no: él ya vio su total. */
-export const sePuedeCorregir = (p: Pick<PedidoPanel, "origen" | "estado">) => p.origen === "panel" && ["aceptado", "preparando", "listo"].includes(p.estado);
+/**
+ * Lo que registró la pizzería se puede corregir mientras no salga o, si es de una mesa, mientras no lo paguen.
+ * Lo que mandó un cliente no: él ya vio su total.
+ */
+export const sePuedeCorregir = (p: Pick<PedidoPanel, "origen" | "estado" | "mesa" | "cobradoEn">) =>
+  p.origen === "panel" && (p.mesa ? porCobrar(p) : ["aceptado", "preparando", "listo"].includes(p.estado));
 
 export const totalConEnvio = (p: Pick<PedidoCliente, "subtotal" | "envio">) => p.subtotal + (p.envio ?? 0);
 

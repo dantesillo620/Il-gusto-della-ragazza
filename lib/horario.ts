@@ -43,6 +43,12 @@ export function momento(fecha: Date, mas: number, minutos: number) {
 /** Dentro de tantos minutos, redondeado hacia arriba a cada cinco: "7:50" se dice mejor que "7:47". */
 export const dentroDe = (ahora: number, minutos: number) => new Date(Math.ceil((ahora + minutos * MINUTO) / (5 * MINUTO)) * 5 * MINUTO);
 
+/** "52 min" o "2 h 10 min" */
+export function rato(ms: number) {
+  const m = Math.round(ms / MINUTO);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
 /** "8:15 p.m." */
 export function horaDe(fecha: Date) {
   const { minutos } = reloj(fecha);

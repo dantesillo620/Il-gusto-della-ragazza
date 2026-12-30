@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { articulo, articuloLibre, claveArmada, claveLibre, ingredientesDe, resumenDe } from "@/lib/carta";
+import { articulo, articuloLibre, claveArmada, claveLibre, ingredientesDe, resumenDe, totalDe, vaALaCocina, type Renglon } from "@/lib/carta";
 import { pizzas } from "@/lib/datos";
-import { alHacer, type Accion, type EstadoPedido } from "@/lib/estados";
+import { alHacer, sePuedeCorregir, type Accion, type EstadoPedido, type PedidoPanel } from "@/lib/estados";
 import { festivoDe } from "@/lib/festivos";
 import { avisosDelHorario, claveDeDia, cuandoEs, deHoraAHora, diaDe, estadoEn, horaDe, momento, porConfirmar } from "@/lib/horario";
-import { revisar, revisarRegistro, telefonoLimpio, type Registro, type Solicitud } from "@/lib/solicitud";
+import { billetesPara, comoVa, cuentasDe, llegaron, mesasQueHay, quienEs, totalDeCuenta, ventasDe } from "@/lib/mesas";
+import { revisar, revisarRegistro, sumar, telefonoLimpio, type Registro, type Solicitud } from "@/lib/solicitud";
 import { disponibilidad, horasParaApartar, horaValida, porQueNo, tiendaApagada, vencimiento, type Tienda } from "@/lib/tienda";
 
 /** Una fecha con la hora que marca el reloj en Tapalpa. */
@@ -357,6 +358,28 @@ describe("lo que registra la pizzería", () => {
     assert.equal(registrar({ renglones, subtotal: 725 }, juevesAbierto, antes).pedido?.subtotal, 725);
     assert.deepEqual(errores({ renglones, subtotal: 725 }), ["pedido"]);
   });
+  it("la mesa solo cuenta si comen ahí, y tiene que existir", () => {
+    assert.equal(registrar({ entrega: "aqui", mesa: 3 }).pedido?.mesa, 3);
+    assert.equal(registrar({ entrega: "aqui" }).pedido?.mesa, null);
+    assert.equal(registrar({ entrega: "llevar", mesa: 3 }).pedido?.mesa, null);
+    for (const mesa of [-1, 61, 2.5, "3", [3]]) assert.deepEqual(errores({ entrega: "aqui", mesa }), ["entrega"], JSON.stringify(mesa));
+  });
+  it("suma y quita de la lista, y respeta los precios de antes", () => {
+    let l: Renglon[] = [];
+    for (const clave of ["casa:hawaiana", "bebida:refresco", "casa:hawaiana"]) l = sumar(l, clave, 1);
+    assert.deepEqual(l.map((r) => [r.clave, r.cantidad]), [["casa:hawaiana", 2], ["bebida:refresco", 1]]);
+    assert.equal(sumar(l, "casa:hawaiana", -2).length, 1);
+    assert.equal(sumar(l, "casa:no-existe", 1), l);
+    const antes = { para: null, renglones: [{ clave: "casa:hawaiana", nombre: "Hawaiana", detalle: "", precio: 200, cantidad: 1 }] };
+    assert.equal(totalDe(sumar([], "casa:hawaiana", 1, antes)), 200);
+  });
+  it("unos refrescos no pasan por la cocina", () => {
+    const lleva = (...claves: string[]) => claves.map((c) => ({ ...articulo(c)!, cantidad: 1 }));
+    assert.equal(vaALaCocina(lleva("bebida:refresco", "bebida:agua")), false);
+    assert.equal(vaALaCocina(lleva("bebida:refresco", "casa:hawaiana")), true);
+    assert.equal(vaALaCocina([{ clave: claveLibre("Postre", 60) }]), true);
+    assert.equal(vaALaCocina([]), false);
+  });
   it("solo ofrece apartar en días y horas en que abren", () => {
     const con = { ...tienda, dias: { "2026-12-31": "cerrado", "2027-01-04": { abre: 14, cierra: 22 } } } satisfies Tienda;
     const dias = horasParaApartar(con, lunes);
@@ -407,5 +430,69 @@ describe("recorrido del pedido", () => {
     assert.equal(seguir("llevar", null, ["aceptar", "lista", "regresar"]), "preparando");
     assert.equal(seguir("domicilio", null, ["aceptar", "lista", "salio", "entregar", "regresar"]), "en_camino");
     assert.equal(seguir("llevar", null, ["aceptar", "regresar"]), null);
+  });
+});
+
+describe("mesas", () => {
+  let numero = 100;
+  const pedido = (cambios: Partial<PedidoPanel>) =>
+    ({ numero: ++numero, estado: "entregado", entrega: "aqui", origen: "panel", mesa: 3, cobradoEn: null, subtotal: 100, envio: 0, para: null, listaA: null, creadoEn: "2026-12-31T19:00:00-06:00", nombre: "Mostrador", ...cambios }) as PedidoPanel;
+  const pagado = { cobradoEn: "2026-12-31T21:00:00-06:00" };
+
+  it("la cuenta es lo que falta cobrar, en el orden en que lo pidieron", () => {
+    const [a, b, c] = [pedido({}), pedido({ mesa: 5 }), pedido({ estado: "preparando", subtotal: 50 })];
+    const cuentas = cuentasDe([c, b, pedido({ mesa: null }), a, pedido(pagado), pedido({ estado: "cancelado" })]);
+    assert.deepEqual([...cuentas].map(([mesa, l]) => [mesa, l.map((p) => p.numero)]).sort(), [[3, [a.numero, c.numero]], [5, [b.numero]]]);
+    assert.equal(totalDeCuenta(cuentas.get(3)!), 150);
+  });
+  it("dice en qué va cada una: manda lo que hay que llevarle", () => {
+    const va = (...estados: EstadoPedido[]) => comoVa(estados.map((estado) => pedido({ estado })));
+    assert.equal(va(), "libre");
+    assert.equal(va("entregado", "entregado"), "comiendo");
+    assert.equal(va("entregado", "preparando"), "preparando");
+    assert.equal(va("entregado", "preparando", "listo"), "listo");
+  });
+  it("si quitan mesas, las ocupadas no desaparecen", () => {
+    assert.deepEqual(mesasQueHay(3, new Map()), [1, 2, 3]);
+    assert.deepEqual(mesasQueHay(2, new Map([[7, []], [1, []]])), [1, 2, 7]);
+    assert.deepEqual(mesasQueHay(0, new Map()), []);
+  });
+  it("sabe desde cuándo están, aunque hayan pedido antes en la página", () => {
+    const ahora = Date.parse("2026-12-31T20:00:00-06:00");
+    assert.deepEqual(llegaron([pedido({}), pedido({ creadoEn: "2026-12-31T19:30:00-06:00" })], ahora), tapalpa("2026-12-31T19:00"));
+    assert.deepEqual(llegaron([pedido({ origen: "pagina", listaA: "2026-12-31T19:40:00-06:00" })], ahora), tapalpa("2026-12-31T19:40"));
+    assert.deepEqual(llegaron([pedido({ origen: "pagina", listaA: "2026-12-31T20:20:00-06:00" })], ahora), new Date(ahora));
+  });
+  it("propone billetes con los que es probable que paguen", () => {
+    assert.deepEqual(billetesPara(530), [550, 600, 1000]);
+    assert.deepEqual(billetesPara(220), [250, 300, 400, 500, 1000]);
+    assert.deepEqual(billetesPara(500), [600, 1000]);
+    assert.deepEqual(billetesPara(1000), []);
+    for (let total = 5; total < 3000; total += 5) assert.ok(billetesPara(total).every((b) => b > total && b - total < 1000 && b % 50 === 0));
+  });
+  it("lo de una mesa se corrige o se quita hasta que paguen; lo demás, hasta que salga", () => {
+    assert.ok(sePuedeCorregir(pedido({})));
+    assert.ok(!sePuedeCorregir(pedido(pagado)));
+    assert.ok(!sePuedeCorregir(pedido({ origen: "pagina" })));
+    assert.ok(!sePuedeCorregir(pedido({ mesa: null })));
+    assert.equal(alHacer("cancelar", pedido({})), "cancelado");
+    assert.equal(alHacer("cancelar", pedido(pagado)), null);
+    assert.equal(alHacer("cancelar", pedido({ mesa: null })), null);
+  });
+  it("en el historial, lo que una mesa pagó junto es una sola venta", () => {
+    const [a, b] = [pedido(pagado), pedido({ ...pagado, creadoEn: "2026-12-31T19:40:00-06:00" })];
+    const otra = pedido({ cobradoEn: "2026-12-31T21:30:00-06:00", creadoEn: "2026-12-31T21:05:00-06:00" });
+    const debe = pedido({ creadoEn: "2026-12-31T21:40:00-06:00" });
+    const cancelado = pedido({ estado: "cancelado", creadoEn: "2026-12-31T18:00:00-06:00" });
+    const suelto = pedido({ mesa: null, nombre: "Ana", creadoEn: "2026-12-31T20:00:00-06:00" });
+    const ventas = ventasDe([debe, otra, b, suelto, a, cancelado]);
+    assert.deepEqual(ventas.map((v) => [v.mesa, v.total, v.hecha, v.pedidos.map((p) => p.numero)]), [
+      [3, 100, false, [debe.numero]],
+      [3, 100, true, [otra.numero]],
+      [null, 100, true, [suelto.numero]],
+      [3, 200, true, [a.numero, b.numero]],
+      [null, 100, false, [cancelado.numero]],
+    ]);
+    assert.deepEqual(ventas.map((v) => quienEs(v.pedidos[0])), ["Mesa 3", "Mesa 3", "Ana", "Mesa 3", "Mesa 3"]);
   });
 });

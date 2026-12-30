@@ -74,6 +74,9 @@ export const claveArmada = (lleva: readonly Ingrediente[], quesoExtra: boolean) 
 export const totalDe = (lista: readonly Renglon[]) => lista.reduce((n, r) => n + r.cantidad * r.precio, 0);
 export const piezasDe = (lista: readonly Renglon[]) => lista.reduce((n, r) => n + r.cantidad, 0);
 
+/** Las bebidas se sirven sin que nadie las prepare. */
+export const vaALaCocina = (lista: readonly { clave: string }[]) => lista.some((r) => !r.clave.startsWith("bebida:"));
+
 /** "2 Ragazza y 1 Refresco" */
 export function resumenDe(lista: readonly Renglon[]) {
   const n = lista.map((r) => `${r.cantidad} ${r.nombre}`);

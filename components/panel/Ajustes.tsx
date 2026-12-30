@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { permiso, probarAvisos, type Soporte } from "@/lib/avisos";
 import { api } from "@/lib/cliente";
 import { formasDePago } from "@/lib/datos";
 import type { PedidoPanel } from "@/lib/estados";
 import { diaDe, laHora } from "@/lib/horario";
+import { maxMesas } from "@/lib/mesas";
 import { preferir, usePreferencias } from "@/lib/preferencias";
 import type { Equipo } from "@/lib/servidor/sesion";
 import type { Tienda } from "@/lib/tienda";
 import { despertarTimbre, sonarTimbre } from "@/lib/timbre";
 import { ActivarAvisos } from "./ActivarAvisos";
 import { Calendario } from "./Calendario";
+import { Contador } from "./Contador";
 import { Interruptor } from "./Interruptor";
 import { alFallar } from "./Panel";
 
@@ -20,6 +22,8 @@ type Props = { tienda: Tienda; ahora: Date; pedidos: PedidoPanel[]; llave: strin
 export function Ajustes({ tienda, ahora, pedidos, llave, soporte, alCambiar }: Props) {
   const [guardado, setGuardado] = useState<{ texto: string; mal?: boolean } | null>(null);
   const [envio, setEnvio] = useState(String(tienda.envio ?? ""));
+  const [mesas, setMesas] = useState(tienda.mesas);
+  const espera = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const guardar = async (cambios: Record<string, unknown>) => {
     try {
@@ -28,6 +32,12 @@ export function Ajustes({ tienda, ahora, pedidos, llave, soporte, alCambiar }: P
     } catch (e) {
       setGuardado({ texto: alFallar(e), mal: true });
     }
+  };
+  /** De 0 a 12 son doce toques: se guarda cuando dejan de tocar. */
+  const guardarMesas = (n: number) => {
+    setMesas(n);
+    clearTimeout(espera.current);
+    espera.current = setTimeout(() => guardar({ mesas: n }), 700);
   };
   const guardarEnvio = () => {
     const limpio = envio.replace(/[$,\s]/g, "");
@@ -101,6 +111,13 @@ export function Ajustes({ tienda, ahora, pedidos, llave, soporte, alCambiar }: P
             })}
           </div>
         </fieldset>
+        <div className="ajuste">
+          <p>
+            <strong>Mesas</strong>
+            <span>Cuántas hay para comer ahí. Cada una lleva su cuenta en «Mesas».</span>
+          </p>
+          <Contador valor={mesas} max={maxMesas} alCambiar={guardarMesas} de="mesas" />
+        </div>
         <p className={guardado?.mal ? "falla" : "ajustes-guardado"} role="status">
           {guardado?.texto}
         </p>

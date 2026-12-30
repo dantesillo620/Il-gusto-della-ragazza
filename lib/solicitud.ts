@@ -1,6 +1,7 @@
 import { articulo, articuloLibre, entregas, maxPorRenglon, maxPorRenglonEnPanel, piezasDe, totalDe, type Articulo, type Entrega, type Renglon } from "./carta";
 import { enLinea, formasDePago, type Pago } from "./datos";
 import { dentroDe, MINUTO } from "./horario";
+import { maxMesas } from "./mesas";
 import { disponibilidad, horaValida, type Tienda } from "./tienda";
 
 /** Lo que manda la página al pedir. Se revisa igual en el navegador, para ayudar, y en el servidor, para estar seguros. */
@@ -154,6 +155,8 @@ export type Registro = Omit<Solicitud, "ubicacion"> & {
   minutos: number;
   /** Ya se lo llevaron: no pasa por la cocina, solo se apunta la venta. */
   entregado: boolean;
+  /** Si comen ahí: se suma a la cuenta de esa mesa. */
+  mesa?: number | null;
 };
 
 export type RegistroRevisado = Omit<PedidoRevisado, "telefono"> & {
@@ -161,6 +164,7 @@ export type RegistroRevisado = Omit<PedidoRevisado, "telefono"> & {
   envio: number;
   estado: "aceptado" | "preparando" | "entregado";
   listaA: Date;
+  mesa: number | null;
 };
 
 /** Cómo se llama un pedido cuando no preguntaron el nombre. */
@@ -178,6 +182,16 @@ export function articuloDelPanel(clave: string, antes?: Anterior | null): Articu
   if (deAntes) return { clave, nombre: deAntes.nombre, detalle: deAntes.detalle, precio: deAntes.precio };
   const libre = articuloLibre(clave);
   return libre ? (textoLibre(libre.nombre) === libre.nombre ? libre : null) : articulo(clave);
+}
+
+/** La lista con más o menos de un artículo. Al quedar en cero, sale de ella. */
+export function sumar(renglones: Renglon[], clave: string, diferencia: number, antes?: Anterior | null): Renglon[] {
+  const actual = renglones.find((r) => r.clave === clave);
+  const base = actual ?? articuloDelPanel(clave, antes);
+  if (!base) return renglones;
+  const nuevo = { ...base, cantidad: Math.min(maxPorRenglonEnPanel, (actual?.cantidad ?? 0) + diferencia) };
+  if (nuevo.cantidad < 1) return renglones.filter((r) => r !== actual);
+  return actual ? renglones.map((r) => (r === actual ? nuevo : r)) : [...renglones, nuevo];
 }
 
 /** Casi todo es opcional, y no importa si la página está recibiendo pedidos: quien registra tiene al cliente enfrente. */
@@ -199,6 +213,8 @@ export function revisarRegistro(
   const entrega = entregas.find((e) => e.id === s.entrega)?.id;
   if (!entrega) errores.entrega = "Escoge cómo la quiere.";
   const domicilio = entrega === "domicilio";
+  const mesa = entrega === "aqui" && s.mesa ? enteroEntre(s.mesa, 1, maxMesas) : null;
+  if (entrega === "aqui" && s.mesa && !mesa) errores.entrega = "Esa mesa no existe.";
 
   const numero = typeof s.telefono === "string" ? s.telefono.slice(0, 40).trim() : "";
   const telefono = numero ? telefonoLimpio(numero) : null;
@@ -247,6 +263,7 @@ export function revisarRegistro(
       pago: pago!,
       pagaCon,
       nota: texto(s.nota, 280) || null,
+      mesa,
     },
   };
 }

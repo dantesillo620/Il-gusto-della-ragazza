@@ -21,6 +21,8 @@ export type Tienda = {
   envio: number | null;
   minutos: number;
   pagos: Pago[];
+  /** Cuántas hay para comer ahí. 0 mientras nadie lo diga en el panel. */
+  mesas: number;
 };
 
 export const tiendaApagada: Tienda = {
@@ -32,6 +34,7 @@ export const tiendaApagada: Tienda = {
   envio: null,
   minutos: 30,
   pagos: ["efectivo"],
+  mesas: 0,
 };
 
 /** Por qué no se puede pedir en este momento. */

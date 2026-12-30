@@ -4,14 +4,26 @@ import { useState } from "react";
 import { ingredientesDe, nombreDeEntrega, resumenDe } from "@/lib/carta";
 import { formasDePago, negocio, pesos } from "@/lib/datos";
 import { alHacer, sePuedeCorregir, totalConEnvio, type Accion, type PedidoPanel } from "@/lib/estados";
-import { dentroDe, diaDe, laHora, MINUTO } from "@/lib/horario";
-import { telefonoLegible } from "@/lib/solicitud";
+import { dentroDe, diaDe, laHora, MINUTO, rato } from "@/lib/horario";
+import { quienEs } from "@/lib/mesas";
+import { sinNombre, telefonoLegible } from "@/lib/solicitud";
 import type { Tienda } from "@/lib/tienda";
 import { PizzaDibujada } from "../Pizza";
 
 export type Mover = (pedido: PedidoPanel, accion: Accion | "hora", datos?: Record<string, unknown>) => void;
 
-type Props = { pedido: PedidoPanel; ahora: number; tienda: Tienda; ocupado: boolean; mover: Mover; corregir: (p: PedidoPanel) => void; cancelar: (p: PedidoPanel) => void };
+type Props = {
+  pedido: PedidoPanel;
+  ahora: number;
+  tienda: Tienda;
+  ocupado: boolean;
+  /** Su mesa ya había pedido antes. */
+  otraVez?: boolean;
+  mover: Mover;
+  corregir: (p: PedidoPanel) => void;
+  sentar: (p: PedidoPanel) => void;
+  cancelar: (p: PedidoPanel) => void;
+};
 
 const siguiente: Partial<Record<PedidoPanel["estado"], [Accion, string]>> = {
   aceptado: ["empezar", "Empezar a preparar"],
@@ -19,18 +31,18 @@ const siguiente: Partial<Record<PedidoPanel["estado"], [Accion, string]>> = {
   en_camino: ["entregar", "Entregado"],
 };
 
-export function Comanda({ pedido: p, ahora, tienda, ocupado, mover, corregir, cancelar }: Props) {
+export function Comanda({ pedido: p, ahora, tienda, ocupado, otraVez, mover, corregir, sentar, cancelar }: Props) {
   const [ajustando, setAjustando] = useState(false);
   const { estado } = p;
   const paraCocinar = estado === "nuevo" || estado === "aceptado" || estado === "preparando";
   const [accion, etiqueta] = estado === "listo" ? (p.entrega === "domicilio" ? (["salio", "Salió a entregar"] as const) : (["entregar", "Entregado"] as const)) : (siguiente[estado] ?? []);
 
   return (
-    <article className="comanda" data-estado={estado} aria-label={`Pedido ${p.numero}, de ${p.nombre}`}>
+    <article className="comanda" data-estado={estado} aria-label={`Pedido ${p.numero}, de ${quienEs(p)}`}>
       <header>
-        <h3>{p.nombre}</h3>
+        <h3>{quienEs(p)}</h3>
         <p className="comanda-numero">{p.numero}</p>
-        <p className="comanda-tipo">{nombreDeEntrega(p.entrega)}</p>
+        <p className="comanda-tipo">{!p.mesa ? nombreDeEntrega(p.entrega) : otraVez ? "Pidieron más" : p.nombre === sinNombre ? "Comer ahí" : p.nombre}</p>
         <Tiempo pedido={p} ahora={ahora} minutos={tienda.minutos} />
       </header>
 
@@ -40,6 +52,8 @@ export function Comanda({ pedido: p, ahora, tienda, ocupado, mover, corregir, ca
 
         {estado === "cancelado" ? (
           <p>El cliente lo canceló. No hay que prepararlo.</p>
+        ) : p.mesa ? (
+          p.cobradoEn && <p>Ya está pagado.</p>
         ) : estado === "aceptado" || estado === "preparando" ? (
           <details>
             <summary>{p.direccion ? (p.telefono ? "Dirección, teléfono y pago" : "Dirección y pago") : p.telefono ? "Teléfono y pago" : "Total y pago"}</summary>
@@ -86,6 +100,11 @@ export function Comanda({ pedido: p, ahora, tienda, ocupado, mover, corregir, ca
               Corregir
             </button>
           )}
+          {p.entrega === "aqui" && !p.mesa && (estado === "preparando" || estado === "listo") && tienda.mesas > 0 && (
+            <button type="button" className="boton-texto" onClick={() => sentar(p)}>
+              Poner en una mesa
+            </button>
+          )}
           {alHacer("regresar", p) && (
             <button type="button" className="boton-texto" onClick={() => mover(p, "regresar")}>
               Regresar un paso
@@ -102,11 +121,6 @@ export function Comanda({ pedido: p, ahora, tienda, ocupado, mover, corregir, ca
   );
 }
 
-const min = (ms: number) => {
-  const m = Math.round(ms / MINUTO);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
-};
-
 /** Lo que importa del reloj en cada momento, y si ya corre prisa. */
 function Tiempo({ pedido: p, ahora, minutos }: { pedido: PedidoPanel; ahora: number; minutos: number }) {
   const hoy = new Date(ahora);
@@ -118,7 +132,7 @@ function Tiempo({ pedido: p, ahora, minutos }: { pedido: PedidoPanel; ahora: num
   if (p.estado === "nuevo") {
     const espera = ahora - Date.parse(p.creadoEn);
     principal = p.para ? `Para ${diaDe(new Date(p.para), hoy)} a ${laHora(new Date(p.para))}` : "Lo antes posible";
-    detalle = espera < MINUTO ? "Acaba de llegar" : `Llegó hace ${min(espera)}`;
+    detalle = espera < MINUTO ? "Acaba de llegar" : `Llegó hace ${rato(espera)}`;
     prisa = !p.para && espera > 4 * MINUTO;
   } else if (p.estado === "aceptado" && prometida) {
     const empezar = new Date(prometida.getTime() - minutos * MINUTO);
@@ -129,7 +143,7 @@ function Tiempo({ pedido: p, ahora, minutos }: { pedido: PedidoPanel; ahora: num
     const falta = prometida.getTime() - ahora;
     principal = `Para ${laHora(prometida)}`;
     prisa = falta < 0;
-    detalle = Math.abs(falta) < MINUTO ? "Ya es hora" : prisa ? `Va ${min(-falta)} tarde` : `Faltan ${min(falta)}`;
+    detalle = Math.abs(falta) < MINUTO ? "Ya es hora" : prisa ? `Va ${rato(-falta)} tarde` : `Faltan ${rato(falta)}`;
   } else if (p.estado === "listo" && p.listoEn) {
     principal = "Listo";
     detalle = `Desde ${laHora(new Date(p.listoEn))}`;
@@ -216,7 +230,7 @@ export function Entregar({ pedido: p }: { pedido: PedidoPanel }) {
   );
 }
 
-function Aceptar({ pedido: p, ahora, tienda, ocupado, mover }: Omit<Props, "corregir" | "cancelar">) {
+function Aceptar({ pedido: p, ahora, tienda, ocupado, mover }: Pick<Props, "pedido" | "ahora" | "tienda" | "ocupado" | "mover">) {
   const opciones = [...new Set([20, 30, 45, 60, tienda.minutos])].sort((a, b) => a - b);
   const [minutos, setMinutos] = useState(tienda.minutos);
   const [envio, setEnvio] = useState(String(p.envio ?? ""));
