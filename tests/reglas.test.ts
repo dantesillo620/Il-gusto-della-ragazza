@@ -4,6 +4,7 @@ import { articulo, articuloLibre, claveArmada, claveLibre, ingredientesDe, resum
 import { pizzas } from "@/lib/datos";
 import { alHacer, sePuedeCorregir, type Accion, type EstadoPedido, type PedidoPanel } from "@/lib/estados";
 import { festivoDe } from "@/lib/festivos";
+import horneadas from "@/lib/horneadas.json";
 import { avisosDelHorario, claveDeDia, cuandoEs, deHoraAHora, diaDe, estadoEn, horaDe, momento, porConfirmar } from "@/lib/horario";
 import { billetesPara, comoVa, cuentasDe, llegaron, mesasQueHay, quienEs, totalDeCuenta, ventasDe } from "@/lib/mesas";
 import { revisar, revisarRegistro, sumar, telefonoLimpio, type Registro, type Solicitud } from "@/lib/solicitud";
@@ -49,6 +50,12 @@ describe("precios", () => {
   });
   it("resume un pedido", () => {
     assert.equal(resumenDe([{ ...articulo("casa:ragazza")!, cantidad: 2 }, { ...articulo("bebida:refresco")!, cantidad: 1 }]), "2 Ragazza y 1 Refresco");
+  });
+});
+
+describe("fotos del menú", () => {
+  it("llevan lo mismo que la receta (si no, falta correr «npm run hornear»)", () => {
+    assert.deepEqual(horneadas, Object.fromEntries(pizzas.map((p) => [p.id, p.lleva])));
   });
 });
 

@@ -28,7 +28,7 @@ export const viewport: Viewport = { themeColor: "#0d1228" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es-MX" className={letra.variable} data-scroll-behavior="smooth">
+    <html lang="es-MX" className={letra.variable} data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
         <IngredientesSVG />
         {children}

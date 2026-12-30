@@ -80,7 +80,7 @@ function CuantasMesas({ alCambiar }: { alCambiar: (t: Tienda) => void }) {
       }}
     >
       <h2>¿Cuántas mesas tienen?</h2>
-      <p>Cada una lleva su cuenta: le sumas lo que van pidiendo y la cobras cuando se van.</p>
+      <p>Cada una lleva su cuenta: le sumas lo que van pidiendo y la cobras cuando se van. El número se cambia después en Ajustes.</p>
       <Contador valor={cuantas} min={1} max={maxMesas} alCambiar={setCuantas} de="mesas" />
       <p className="falla" role="alert">
         {falla}

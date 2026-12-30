@@ -1,0 +1,66 @@
+{
+  "hawaiana": [
+    "jamon",
+    "pina"
+  ],
+  "pinaroni": [
+    "pepperoni",
+    "pina"
+  ],
+  "champironi": [
+    "pepperoni",
+    "champinon"
+  ],
+  "chiperoni": [
+    "pepperoni",
+    "jalapeno"
+  ],
+  "vegetariana": [
+    "pina",
+    "pimiento",
+    "champinon",
+    "aceituna"
+  ],
+  "ranchera": [
+    "jamon",
+    "jalapeno",
+    "jitomate"
+  ],
+  "mexicana": [
+    "tocino",
+    "pimiento",
+    "jalapeno",
+    "chorizo",
+    "jitomate"
+  ],
+  "italiana": [
+    "salami",
+    "pepperoni",
+    "pimiento",
+    "champinon"
+  ],
+  "carnes-frias": [
+    "salami",
+    "pepperoni",
+    "jamon",
+    "tocino",
+    "salchicha"
+  ],
+  "ragazza": [
+    "salami",
+    "pina",
+    "champinon",
+    "tocino",
+    "chorizo",
+    "pimiento",
+    "aceituna"
+  ],
+  "especial": [
+    "carne",
+    "jamon",
+    "salami",
+    "cebolla",
+    "champinon",
+    "pepperoni"
+  ]
+}

@@ -1,0 +1,1884 @@
+/* La página de inicio. Lo que comparte con el panel y con el seguimiento está en globals.css */
+
+:root {
+  --radio: clamp(1.75rem, 3.6vw, 3.25rem);
+  --subida: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ---------- Navegación ---------- */
+
+.nav {
+  --foco: var(--farol);
+  position: fixed;
+  z-index: 9;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: clamp(0.9rem, 1.9vw, 1.6rem) var(--margen);
+  color: var(--blanco);
+  transition: transform 320ms var(--salida);
+}
+
+.nav[data-fondo] {
+  padding-block: 0.4rem;
+  background: var(--noche);
+}
+
+.nav[data-oculta]:not(:focus-within) {
+  transform: translateY(-101%);
+}
+
+.nav-logo {
+  width: clamp(7.5rem, 11.5vw, 10.5rem);
+}
+
+.nav[data-fondo] .nav-logo {
+  width: 6.75rem;
+}
+
+.nav ul {
+  display: flex;
+  gap: clamp(1.1rem, 2.6vw, 2.5rem);
+}
+
+.nav li a {
+  display: block;
+  padding: 0.95em 0 0.75em;
+  font-size: 1.125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.nav li a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+@media (max-width: 900px) {
+  .nav-ancha {
+    display: none;
+  }
+  .nav-logo {
+    width: clamp(6rem, 31vw, 8.5rem);
+  }
+}
+
+/* Teléfono acostado */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .portada .estado + p {
+    display: none;
+  }
+  .nav {
+    padding-block: 0.6rem;
+  }
+  .nav-logo {
+    width: 6.75rem;
+  }
+}
+
+/* ---------- Portada ---------- */
+
+/*
+ * La casa, la luna y el título se colocan con las mismas medidas en cualquier pantalla:
+ * --ancho es lo que mide la foto y (--lx, --ly) el centro de la luna, que asoma detrás del techo.
+ */
+.cuento {
+  --foco: var(--farol);
+  --w: 100vw;
+  --h: 100svh;
+  --ancho: max(var(--w), var(--h) * 1.3);
+  --izq: calc((var(--w) - var(--ancho)) / 2);
+  --techo: calc(var(--h) * 0.16 - max(0px, var(--w) - var(--h) * 1.6) * 0.13);
+  --lx: calc(var(--izq) + var(--ancho) * 0.722);
+  --ly: calc(var(--techo) + var(--ancho) * 0.193);
+  --titular: min(var(--w) * 0.081, var(--h) * 0.14);
+  --cabeza: calc(clamp(0.9rem, 1.9vw, 1.6rem) * 2 + clamp(3.2rem, 5vw, 4.55rem) + 1svh);
+  /* La pizza al final, y cuánto de eso mide la luna al principio */
+  --d: min(var(--w) * 0.46, var(--h) * 0.66);
+  --k: 1;
+  --tramo: calc(var(--d) + 13rem);
+  --cy: calc(100svh + var(--d) / 2 + 3.5rem);
+  position: relative;
+  background: var(--noche);
+  color: var(--blanco);
+}
+
+.escena {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  height: calc(100svh + var(--tramo));
+}
+
+.portada {
+  position: absolute;
+  z-index: 5;
+  inset: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+  padding: var(--cabeza) var(--margen) 1.5rem;
+}
+
+.portada h1 {
+  display: grid;
+  font-size: var(--titular);
+  letter-spacing: -0.042em;
+  line-height: 0.95;
+}
+
+.portada h1 > span {
+  display: block;
+  width: max-content;
+  overflow: clip;
+  margin: -0.1em -0.1em -0.2em;
+  padding: 0.1em 0.1em 0.2em;
+}
+
+.portada h1 > span > span {
+  display: block;
+}
+
+.portada-abajo {
+  max-width: 27rem;
+  margin-top: clamp(1.1rem, 3.2svh, 2.4rem);
+}
+
+.portada-abajo > p + p {
+  margin-top: 0.4rem;
+}
+
+.portada-acciones {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  margin-top: 1.25rem;
+}
+
+.estado {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  font-weight: 600;
+}
+
+.estado-luz {
+  flex: none;
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  background: #8b93bd;
+}
+
+.estado[data-abierto="true"] .estado-luz {
+  background: var(--farol);
+  box-shadow: 0 0 0 5px rgb(255 184 77 / 0.25);
+}
+
+.estrellas {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 100svh;
+  max-width: none;
+}
+
+.casa {
+  position: absolute;
+  z-index: 4;
+  top: var(--techo);
+  left: var(--izq);
+  width: var(--ancho);
+}
+
+.casa > img {
+  width: 100%;
+}
+
+.farol {
+  position: absolute;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 222 160 / 0.5), rgb(255 184 77 / 0.16) 45%, transparent);
+  pointer-events: none;
+}
+
+.luna {
+  position: absolute;
+  z-index: 3;
+  top: var(--cy);
+  left: 50%;
+  width: var(--d);
+  height: var(--d);
+  margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2);
+}
+
+.luna-gira,
+.luna-gira > *,
+.luna-sube {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.luna-clara,
+.rebanada,
+.luna-halo {
+  visibility: hidden;
+}
+
+/* La luna es redonda y la pizza no tanto: apenas más grande, la tapa completa. */
+.luna-clara {
+  scale: 1.012;
+}
+
+.luna-quieta {
+  position: absolute;
+  z-index: 2;
+  top: var(--ly);
+  left: var(--lx);
+  width: calc(var(--d) * var(--k));
+  translate: -50% -50%;
+}
+
+.luna-halo {
+  position: absolute;
+  inset: -75%;
+  background: radial-gradient(closest-side, rgb(255 236 196 / 0.62) 38%, rgb(190 176 214 / 0.26) 47%, rgb(104 118 190 / 0.12) 68%, transparent);
+}
+
+.luna-sombra {
+  position: absolute;
+  inset: 5% -4% -9%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #c83a3b, #a2282a 76%, rgb(110 14 20 / 0.62) 84%, transparent);
+}
+
+.inunda {
+  position: absolute;
+  z-index: 1;
+  inset: 100svh 0 0;
+  background: var(--coral);
+}
+
+.cuarenta {
+  position: absolute;
+  z-index: 2;
+  inset: 100svh 0 0;
+}
+
+.cuarenta h2 {
+  font-size: min(var(--w) * 0.27, var(--h) * 0.56);
+  line-height: 0.7;
+  letter-spacing: -0.06em;
+}
+
+.cuarenta-numero,
+.cuarenta-unidad {
+  position: absolute;
+  top: calc(var(--cy) - 100svh);
+  margin-top: -0.31em;
+}
+
+/* Los dos salen de detrás de la pizza y se quedan un poco metidos */
+.cuarenta-numero {
+  --desde: translateX(calc(var(--d) * 0.42 + 50%));
+  right: calc(50% + var(--d) * 0.42);
+}
+
+.cuarenta-unidad {
+  --desde: translateX(calc(var(--d) * -0.42 - 50%));
+  left: calc(50% + var(--d) * 0.42);
+  margin-top: -0.38em;
+  font-size: 0.8em;
+  letter-spacing: -0.05em;
+}
+
+.cuarenta p {
+  position: absolute;
+  inset: auto var(--margen) 2.6rem;
+  color: var(--noche);
+  font-size: clamp(1.35rem, 1.9vw, 1.9rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .cuento {
+    --ancho: calc(var(--h) * 1.3);
+    --izq: calc((var(--w) - var(--ancho)) * 0.4);
+    --titular: min(var(--w) * 0.16, var(--h) * 0.088);
+    --d: min(var(--w) * 0.89, var(--h) * 0.5);
+    --k: 0.58;
+    /* La luna empieza justo debajo del título, y el techo le tapa poco más de la mitad */
+    --lx: calc(var(--w) * 0.7);
+    --ly: calc(var(--cabeza) + var(--titular) * 2.85 + 0.5rem + var(--d) * var(--k) / 2);
+    --techo: calc(var(--ly) - var(--d) * var(--k) * 0.13 - var(--ancho) * 0.198);
+    --tramo: calc(var(--d) * 2.15);
+    --cy: calc(100svh + var(--d) * 0.98);
+  }
+  .portada-abajo {
+    max-width: none;
+    margin-top: auto;
+  }
+  /* Abajo va el texto: ahí la foto se oscurece */
+  .casa::after {
+    content: "";
+    position: absolute;
+    inset: 48% 0 -20%;
+    background: linear-gradient(transparent, rgb(13 18 40 / 0.86) 36%, var(--noche) 62%);
+  }
+  .cuarenta h2 {
+    font-size: calc(var(--d) * 0.8);
+  }
+  .cuarenta-numero {
+    --desde: translateY(105%);
+    right: auto;
+    left: calc(50% - var(--d) * 0.5 - 0.04em);
+    margin-top: -1.035em;
+  }
+  .cuarenta-unidad {
+    --desde: translateY(-110%);
+    right: calc(50% - var(--d) * 0.5);
+    left: auto;
+    margin-top: 0.37em;
+    font-size: 1em;
+  }
+}
+
+@media (min-width: 600px) and (max-aspect-ratio: 1/1) {
+  .cuento {
+    --titular: calc(var(--h) * 0.072);
+  }
+}
+
+/* Sin movimiento son dos partes: la casa y, encima, la hoja coral con la pizza. */
+.cuento:not([data-mueve]) :is(.inunda, .cuarenta) {
+  z-index: 4;
+  border-radius: var(--radio) var(--radio) 0 0;
+}
+
+.cuento:not([data-mueve]) .luna {
+  z-index: 5;
+}
+
+.cuento:not([data-mueve]) .luna-quieta {
+  filter: drop-shadow(0 0 3.5rem rgb(255 236 196 / 0.5));
+}
+
+/*
+ * Con movimiento. La escena se queda fija mientras se baja: la casa se hunde, la luna llega al centro y se
+ * vuelve pizza, el coral inunda y la pizza se parte. Lo último del recorrido lo tapa la hoja del menú.
+ */
+.cuento[data-mueve] {
+  --cy: 46cqh;
+  height: calc(100lvh + 310svh);
+}
+
+.cuento[data-mueve] + main {
+  margin-top: -100lvh;
+}
+
+.cuento[data-mueve] .escena {
+  position: sticky;
+  top: 0;
+  height: 100lvh;
+  container-type: size;
+}
+
+.cuento[data-mueve] .luna-quieta {
+  display: none;
+}
+
+.cuento[data-mueve] :is(.luna-clara, .rebanada, .luna-halo) {
+  visibility: visible;
+}
+
+.cuento[data-mueve] .inunda {
+  --mide: calc(100cqw + 100cqh);
+  inset: auto;
+  top: var(--cy);
+  left: 50%;
+  width: var(--mide);
+  height: var(--mide);
+  margin: calc(var(--mide) / -2) 0 0 calc(var(--mide) / -2);
+  border-radius: 50%;
+}
+
+.cuento[data-mueve] .cuarenta {
+  inset: 0;
+}
+
+.cuento[data-mueve] :is(.cuarenta-numero, .cuarenta-unidad) {
+  top: var(--cy);
+}
+
+.cuento[data-mueve] .cuarenta p {
+  bottom: max(4.5cqh, 1.75rem);
+}
+
+/* El navegador mueve todo con el avance de la página; si no sabe, Avance.tsx le va diciendo cuánto (--p). */
+.cuento[data-mueve="css"] {
+  view-timeline: --cuento block;
+}
+
+.cuento[data-mueve="css"] .al-bajar {
+  animation: var(--va) linear both;
+  animation-timeline: --cuento;
+  animation-range: contain;
+}
+
+.cuento[data-mueve="js"] .al-bajar {
+  animation: var(--va) 1s linear both paused;
+  animation-delay: calc(var(--p, 0) * -1s);
+}
+
+.portada {
+  --va: va-titulo;
+}
+.casa {
+  --va: va-casa;
+}
+.estrellas {
+  --va: va-estrellas;
+}
+.luna {
+  --va: va-luna;
+}
+.luna-gira {
+  --va: va-gira;
+}
+.luna-halo {
+  --va: va-halo;
+}
+.luna-clara {
+  --va: va-clara;
+}
+.luna-sombra {
+  --va: va-sombra;
+}
+.luna-pizza {
+  --va: va-entera;
+}
+.rebanada {
+  --va: va-rebanada;
+}
+.inunda {
+  --va: va-inunda;
+}
+.cuarenta-numero {
+  --va: va-numero;
+}
+.cuarenta-unidad {
+  --va: va-numero;
+}
+.cuarenta p {
+  --va: va-letra;
+}
+
+/* Parada, la luna sale entre el título y los botones: se quitan antes de que pase por ahí. */
+@media (max-aspect-ratio: 1/1) {
+  .portada {
+    --va: va-titulo-corto;
+  }
+}
+
+@keyframes va-titulo {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  12% {
+    opacity: 0;
+    transform: translateY(-38cqh);
+    visibility: visible;
+  }
+  13%,
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes va-titulo-corto {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  7% {
+    opacity: 0;
+    transform: translateY(-12cqh);
+    visibility: visible;
+  }
+  8%,
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes va-casa {
+  0% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.8);
+  }
+  30%,
+  100% {
+    transform: translateY(108cqh);
+  }
+}
+@keyframes va-estrellas {
+  0% {
+    transform: translateY(-6cqh);
+  }
+  46%,
+  100% {
+    transform: translateY(16cqh);
+  }
+}
+@keyframes va-luna {
+  0% {
+    transform: translate(calc(var(--lx) - 50cqw), calc(var(--ly) - var(--cy))) scale(var(--k));
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  33% {
+    transform: scale(1.7);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
+  }
+  50%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes va-gira {
+  to {
+    transform: rotate(95deg);
+  }
+}
+@keyframes va-halo {
+  0%,
+  18% {
+    opacity: 1;
+  }
+  33%,
+  100% {
+    opacity: 0;
+  }
+}
+/* Primero se encoge, para que la orilla de la pizza salga alrededor, y luego se desvanece. */
+@keyframes va-clara {
+  0%,
+  9% {
+    opacity: 1;
+    transform: none;
+  }
+  16% {
+    opacity: 0.85;
+    transform: scale(0.93);
+  }
+  30%,
+  100% {
+    opacity: 0;
+    transform: scale(0.93);
+  }
+}
+@keyframes va-inunda {
+  0%,
+  32% {
+    transform: scale(0);
+  }
+  47%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes va-sombra {
+  0%,
+  36% {
+    opacity: 0;
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes va-numero {
+  0%,
+  40% {
+    transform: var(--desde);
+    visibility: hidden;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  40.1% {
+    visibility: visible;
+  }
+  52%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes va-letra {
+  0%,
+  46% {
+    opacity: 0;
+    transform: translateY(2.5rem);
+  }
+  53%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes va-entera {
+  0%,
+  9% {
+    opacity: 0;
+  }
+  10%,
+  54% {
+    opacity: 1;
+  }
+  54.1%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes va-rebanada {
+  0%,
+  53.9% {
+    opacity: 0;
+    transform: none;
+  }
+  54% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  65%,
+  100% {
+    opacity: 1;
+    transform: translate(calc(var(--x) * 5.5%), calc(var(--y) * 5.5%));
+  }
+}
+
+/* Al abrir la página: la luna termina de salir, suben los renglones y se prenden los faroles. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes sale {
+    from {
+      opacity: 0;
+      transform: translateY(22%);
+    }
+  }
+  .luna-sube {
+    animation: sale 1.9s var(--subida) backwards;
+  }
+
+  @keyframes sube {
+    from {
+      transform: translateY(115%);
+    }
+  }
+  .portada h1 > span > span {
+    animation: sube 1s var(--subida) 0.08s backwards;
+  }
+  .portada h1 > span:nth-child(2) > span {
+    animation-delay: 0.18s;
+  }
+  .portada h1 > span:nth-child(3) > span {
+    animation-delay: 0.28s;
+  }
+
+  @keyframes asoma {
+    from {
+      opacity: 0;
+      transform: translateY(1.25rem);
+    }
+  }
+  .portada-abajo {
+    animation: asoma 0.9s var(--subida) 0.5s backwards;
+  }
+
+  @keyframes prende {
+    0% {
+      opacity: 0;
+    }
+    12% {
+      opacity: 1;
+    }
+    26% {
+      opacity: 0.15;
+    }
+    46% {
+      opacity: 1.2;
+    }
+  }
+  .farol {
+    animation: prende 0.8s linear calc(0.55s + var(--i) * 0.16s) backwards;
+  }
+}
+/* ---------- Hojas ---------- */
+
+/* Cada parte es una hoja que se desliza sobre la anterior. */
+.hoja-pagina {
+  position: relative;
+  border-radius: var(--radio) var(--radio) 0 0;
+}
+
+.hoja-pagina + .hoja-pagina {
+  margin-top: calc(var(--radio) * -1);
+}
+
+/* ---------- Menú ---------- */
+
+.menu {
+  padding-bottom: calc(var(--aire) * 0.7 + var(--radio));
+  background: var(--blanco);
+}
+
+.menu-aviso {
+  max-width: 30em;
+  margin-top: 1.2rem;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.vitrina {
+  display: none;
+}
+
+.menu-listas {
+  padding: clamp(3.5rem, 7.5vw, 8rem) var(--margen) 0;
+}
+
+.menu-lista {
+  margin-top: clamp(1.5rem, 3.4vw, 3.5rem);
+}
+
+.menu-lista > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 9rem;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  padding-block: clamp(1rem, 1.55vw, 1.6rem);
+  border-bottom: 1px solid var(--linea);
+}
+
+/* Con cada una que se agrega, la pizza gira una rebanada. */
+:is(.menu-mini, .vitrina-pizza img) {
+  rotate: calc(var(--n) * 45deg);
+  transition: rotate 700ms var(--salida);
+}
+
+.menu-texto h3 {
+  font-size: clamp(1.75rem, 2.9vw, 3.1rem);
+  letter-spacing: -0.035em;
+  transition: color 160ms;
+}
+
+.menu-texto p {
+  margin-top: 0.3rem;
+  color: var(--gris);
+  text-wrap: pretty;
+}
+
+.menu-precio {
+  font-size: 1.45rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-bebidas-titulo {
+  margin-top: clamp(3rem, 5vw, 5rem);
+  font-size: clamp(1.75rem, 2.9vw, 3.1rem);
+  letter-spacing: -0.035em;
+}
+
+.menu-bebidas {
+  margin-top: 0.75rem;
+}
+
+.menu-bebidas > li {
+  padding-block: 0.7rem;
+}
+
+.menu-bebidas h4 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+@media (min-width: 901px) {
+  .menu-rejilla {
+    display: grid;
+    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  }
+  .menu-listas {
+    padding-left: clamp(2rem, 5vw, 5.5rem);
+  }
+  .menu-mini {
+    display: none;
+  }
+  .menu-lista > li[data-activa] h3 {
+    color: var(--coral-hondo);
+  }
+  /* La pizza que se está leyendo. Al cambiar, rueda hacia un lado y entra la siguiente. */
+  .vitrina {
+    position: sticky;
+    top: 1.1rem;
+    align-self: start;
+    display: block;
+    container-type: size;
+    overflow: clip;
+    height: calc(100svh - 2.2rem);
+    margin: 1.1rem 0 0 1.1rem;
+    border-radius: calc(var(--radio) - 1.1rem + 0.35rem);
+    transition: background-color 600ms var(--salida);
+  }
+  .vitrina > p {
+    position: absolute;
+    inset: 5.2cqh 6cqw auto;
+    overflow: clip;
+    padding-block: 0.06em 0.16em;
+    font-size: min(15.6cqw, 14cqh);
+    font-weight: 700;
+    letter-spacing: -0.05em;
+    line-height: 0.95;
+    white-space: nowrap;
+  }
+  .vitrina > p > span {
+    display: block;
+    transition: transform 620ms var(--salida);
+  }
+  .vitrina > p[data-lugar="antes"] > span {
+    transform: translateY(-125%);
+  }
+  .vitrina > p[data-lugar="luego"] > span {
+    transform: translateY(125%);
+  }
+  .vitrina-pizza {
+    --mide: min(118cqw, 84cqh);
+    position: absolute;
+    top: 59.5cqh;
+    left: 50cqw;
+    width: var(--mide);
+    margin: calc(var(--mide) / -2) 0 0 calc(var(--mide) / -2);
+    transition:
+      transform 800ms var(--salida),
+      visibility 0s;
+  }
+  .vitrina-pizza::before {
+    content: "";
+    position: absolute;
+    inset: 4% -3% -8%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(20 8 12 / 0.5) 84%, transparent);
+  }
+  .vitrina-pizza img {
+    position: relative;
+  }
+  .vitrina-pizza[data-lugar] {
+    visibility: hidden;
+    transition:
+      transform 800ms var(--salida),
+      visibility 0s 800ms;
+  }
+  .vitrina-pizza[data-lugar="antes"] {
+    transform: translateX(calc(-62cqw - 50%)) rotate(-150deg);
+  }
+  .vitrina-pizza[data-lugar="luego"] {
+    transform: translateX(calc(62cqw + 50%)) rotate(150deg);
+  }
+}
+
+@media (max-width: 900px) {
+  .menu {
+    overflow: clip;
+  }
+  /* La pizza asoma por la orilla y deja lugar al texto */
+  .menu-lista:not(.menu-bebidas) > li {
+    --mini: min(9.75rem, 40vw);
+    grid-template-columns: calc(var(--mini) * 0.62 - var(--margen)) minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0.75rem 1.1rem;
+    min-height: calc(var(--mini) + 0.9rem);
+    padding-block: 0.45rem;
+    border: 0;
+  }
+  .menu-mini {
+    grid-row: span 2;
+    align-self: center;
+    justify-self: end;
+    width: var(--mini);
+    max-width: none;
+  }
+  .menu-texto {
+    grid-column: 2 / 4;
+    align-self: end;
+  }
+  .menu-texto h3 {
+    font-size: min(2rem, 8.6vw);
+  }
+  .menu-texto p {
+    margin-top: 0.2rem;
+    line-height: 1.2;
+  }
+  .menu-bebidas > li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+}
+
+/* ---------- Arma la tuya ---------- */
+
+.armar {
+  --foco: var(--farol);
+  padding: clamp(4rem, 8vw, 8rem) var(--margen) calc(clamp(4rem, 8vw, 8rem) + var(--radio));
+  background: var(--noche);
+  color: var(--blanco);
+}
+
+.armar-rejilla {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 6rem);
+}
+
+.armar-pizza {
+  margin-left: calc(var(--margen) * -1 - 7vw);
+}
+
+.pizza-real {
+  position: relative;
+}
+
+.pizza-real > img {
+  width: 100%;
+}
+
+.pizza-real > div {
+  position: absolute;
+  inset: 0;
+}
+
+.pieza {
+  position: absolute;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.armar-rejilla[data-cerca] .pieza {
+  background-image: url("../public/pizza/ingredientes.webp");
+}
+
+.muestra {
+  position: relative;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.muestra .pieza {
+  top: 50%;
+  left: 50%;
+}
+
+.armar h2 {
+  font-size: clamp(2.9rem, 6.6vw, 6.6rem);
+}
+
+.armar-reglas {
+  max-width: 28em;
+  margin-top: 1.2rem;
+  color: #c9cde3;
+}
+
+.armar .fichas {
+  margin-top: 1.8rem;
+}
+
+.armar-resultado {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem 2rem;
+  align-items: start;
+  min-height: 6.4rem;
+  margin-top: 2.4rem;
+}
+
+.armar-titulo {
+  font-size: clamp(1.6rem, 2.4vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.armar-titulo + p {
+  margin-top: 0.45rem;
+  color: #c9cde3;
+}
+
+.armar-precio {
+  font-size: clamp(2.8rem, 5.2vw, 5.4rem);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.armar-ideas {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 0.2rem;
+  min-height: 5.4rem;
+}
+
+.armar-ideas button {
+  padding: 0.55rem 0 0.35rem;
+  border: 0;
+  background: none;
+  color: var(--farol);
+  font-weight: 500;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.armar-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.75rem;
+  margin-top: 1rem;
+}
+
+.armar-aviso {
+  min-height: 1.4em;
+  margin-top: 0.8rem;
+  color: #c9cde3;
+}
+
+@media (max-width: 900px) {
+  .armar-rejilla[data-cerca] .pieza {
+    background-image: url("../public/pizza/ingredientes-chica.webp");
+  }
+  .armar {
+    padding-top: 2.25rem;
+  }
+  .armar-rejilla {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+  /* Se queda arriba mientras se escoge, para ver caer cada ingrediente */
+  .armar-pizza {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    margin: 0 calc(var(--margen) * -1);
+    padding: 0.9rem 0 0.9rem;
+    background: linear-gradient(var(--noche) 88%, transparent);
+  }
+  .pizza-real {
+    width: min(62vw, 36svh);
+    margin-inline: auto;
+  }
+}
+
+/* ---------- Fotos ---------- */
+
+.fotos {
+  padding: clamp(4.5rem, 9vw, 9rem) 0 clamp(3.5rem, 6vw, 6rem);
+  overflow: clip;
+  background: var(--blanco);
+}
+
+.fotos h2 {
+  padding-inline: var(--margen);
+}
+
+.cinta {
+  display: flex;
+  gap: clamp(0.9rem, 1.8vw, 1.75rem);
+  margin-top: clamp(1.75rem, 3.5vw, 3.5rem);
+  padding-inline: var(--margen);
+}
+
+.cinta figure {
+  flex: none;
+  width: calc(var(--alto) * var(--forma));
+}
+
+.cinta img {
+  width: 100%;
+  height: var(--alto);
+  border-radius: clamp(1.25rem, 2vw, 2rem);
+  object-fit: cover;
+}
+
+.cinta figcaption {
+  margin-top: 0.9rem;
+  font-size: clamp(1.25rem, 1.7vw, 1.7rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+/* Se recorre con el dedo. En computadora, si el navegador sabe, avanza sola al bajar. */
+.cinta {
+  --alto: min(34rem, 58svh);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--margen);
+  scrollbar-width: none;
+}
+
+.cinta figure {
+  scroll-snap-align: start;
+}
+
+@media (max-width: 900px) {
+  .cinta figure {
+    width: 82vw;
+  }
+  .cinta img {
+    height: 98vw;
+    object-position: 50% 60%;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 900px) {
+  .cinta figure {
+    width: 52vw;
+  }
+  .cinta img {
+    height: 62vw;
+  }
+}
+
+/* ---------- El lugar ---------- */
+
+.lugar {
+  background: var(--blanco);
+}
+
+.lugar-ventana {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  display: flex;
+  align-items: flex-end;
+  min-height: min(100svh, 75vw);
+  padding: clamp(2rem, 5vw, 5rem) var(--margen) calc(clamp(2rem, 5vw, 5rem) + var(--radio));
+  background: #100b0c;
+  color: var(--blanco);
+}
+
+.lugar-ventana::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(75deg, rgb(16 11 12 / 0.92) 12%, rgb(16 11 12 / 0.42) 36%, transparent 52%);
+}
+
+.lugar-foto {
+  z-index: -2;
+  object-fit: cover;
+  object-position: 60% 45%;
+}
+
+.lugar-texto {
+  max-width: min(29rem, 40vw);
+}
+
+.lugar-texto h2 {
+  font-size: clamp(2.8rem, 5.8vw, 5.8rem);
+}
+
+.lugar-texto p {
+  margin-top: 1.4rem;
+  text-wrap: pretty;
+}
+
+@media (max-width: 900px) {
+  .lugar-ventana {
+    min-height: min(180vw, 100svh, 54rem);
+  }
+  .lugar-ventana::before {
+    background: linear-gradient(to top, rgb(16 11 12) 31%, rgb(16 11 12 / 0.8) 46%, transparent 66%);
+  }
+  .lugar-foto {
+    height: 72% !important;
+    object-position: 82% 50%;
+  }
+  .lugar-texto {
+    max-width: none;
+  }
+}
+
+/* ---------- Reseñas ---------- */
+
+.resenas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(2.5rem, 4.5vw, 4.5rem) clamp(2rem, 7vw, 8rem);
+  padding: var(--aire) var(--margen) calc(var(--aire) + var(--radio));
+  background: var(--blanco);
+}
+
+.lugar + .resenas {
+  margin-top: calc(var(--radio) * -1);
+}
+
+.resenas-frase,
+.resenas-rebanadas {
+  grid-column: 1 / -1;
+}
+
+.resenas-frase blockquote {
+  color: var(--coral-hondo);
+  font-size: clamp(3.2rem, 10.2vw, 12rem);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+  text-wrap: balance;
+}
+
+.resenas-frase blockquote span {
+  display: inline-block;
+}
+
+.resenas-frase figcaption {
+  margin-top: 1.4rem;
+  font-weight: 500;
+}
+
+.resenas-rebanadas {
+  display: grid;
+  grid-template-columns: repeat(22, 1fr);
+  gap: clamp(0.3rem, 0.8vw, 0.9rem);
+  color: var(--coral);
+}
+
+.resenas-rebanadas svg {
+  width: 100%;
+}
+
+.resenas-rebanadas .apagada {
+  color: #d5d6de;
+}
+
+.resenas h2 {
+  font-size: clamp(2.5rem, 4.4vw, 4.6rem);
+}
+
+.resenas h2 + p {
+  margin-top: 1.3rem;
+}
+
+.resenas-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.6rem;
+  margin-top: 1.5rem;
+}
+
+.resenas-temas h3 {
+  font-size: clamp(1.5rem, 2vw, 2rem);
+}
+
+.resenas-temas ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.4rem 0 1.2rem;
+}
+
+.resenas-temas li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) 1.6rem;
+  align-items: center;
+  gap: 0.9rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.resenas-temas li > span:first-child {
+  min-width: 7.4em;
+  white-space: nowrap;
+}
+
+.resenas-barra {
+  width: calc(var(--parte) * 100%);
+  height: 1.5rem;
+  border-radius: 99px;
+  background: var(--farol);
+}
+
+.resenas-veces {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.resenas-temas > p {
+  color: var(--gris);
+  font-size: 1.0625rem;
+}
+
+@media (max-width: 900px) {
+  .resenas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .resenas-frase blockquote {
+    font-size: clamp(3rem, 16vw, 8rem);
+  }
+  .resenas-rebanadas {
+    grid-template-columns: repeat(11, 1fr);
+    row-gap: 0.9rem;
+  }
+}
+
+/* ---------- Horario ---------- */
+
+.horario {
+  padding: clamp(4.5rem, 8.5vw, 8rem) var(--margen) calc(clamp(4rem, 8vw, 7.5rem) + var(--radio));
+  background: var(--farol);
+}
+
+.semana {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(0.5rem, 1.2vw, 1.25rem);
+  margin-top: clamp(2.5rem, 5vw, 5rem);
+}
+
+.semana li {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 0.9rem;
+}
+
+.semana-dia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  font-size: clamp(1.1rem, 1.5vw, 1.5rem);
+  font-weight: 600;
+}
+
+.semana-hoy {
+  color: #8a1d24;
+}
+
+/* Cada hora mide lo mismo: la barra empieza cuando abren y termina cuando cierran. */
+.semana-barra {
+  --hora: clamp(2rem, 2.7vw, 2.8rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: calc(var(--dura) * var(--hora));
+  margin-top: calc(var(--desde) * var(--hora));
+  padding: 1rem 0.9rem 0.75rem;
+  border-radius: 1.1rem;
+  background: var(--noche);
+  color: var(--blanco);
+  font-size: clamp(1.1rem, 1.5vw, 1.45rem);
+  font-weight: 600;
+  line-height: 1;
+}
+
+@media (min-width: 901px) {
+  .semana-a {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+.semana li[data-cerrado] .semana-barra {
+  height: auto;
+  width: auto;
+  justify-self: start;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: #5b3a08;
+  font-weight: 500;
+}
+
+.semana-aviso {
+  margin-top: 2rem;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .semana-pm {
+    display: none;
+  }
+  .semana {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+  .semana li {
+    grid-template: auto / 6.6rem minmax(0, 1fr);
+    align-items: center;
+    min-height: 2.6rem;
+  }
+  .semana-dia {
+    flex-direction: column;
+    line-height: 1.05;
+  }
+  .semana-barra {
+    flex-direction: row;
+    height: auto;
+    justify-self: end;
+    width: calc(var(--dura) / 8 * 100%);
+    min-width: max-content;
+    margin: 0;
+    justify-content: flex-start;
+    gap: 0.35em;
+    padding: 1rem 1.2rem 0.75rem;
+    border-radius: 99px;
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Cómo llegar ---------- */
+
+.llegar {
+  --foco: var(--farol);
+  isolation: isolate;
+  overflow: clip;
+  display: flex;
+  align-items: flex-end;
+  min-height: min(58rem, 100svh);
+  padding: clamp(3rem, 5vw, 5rem) var(--margen) calc(clamp(3rem, 5vw, 5rem) + var(--radio));
+  background: var(--noche);
+  color: var(--blanco);
+}
+
+.mapa {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 78%;
+  height: 100%;
+  mask-image:
+    linear-gradient(to right, transparent, #000 14%),
+    radial-gradient(ellipse 52% 78% at 0 100%, rgb(0 0 0 / 0.12) 55%, #000 90%);
+  mask-composite: intersect;
+}
+
+.mapa-calle {
+  stroke: #333c68;
+  stroke-width: 7;
+}
+.mapa-principal {
+  stroke: #4a5587;
+  stroke-width: 10;
+}
+.mapa-anden {
+  stroke: #2a3159;
+  stroke-width: 4;
+}
+.mapa-plaza {
+  fill: #2f5a4c;
+}
+.mapa-templo {
+  fill: #6470a6;
+}
+.mapa-ruta {
+  stroke: var(--farol);
+  stroke-width: 9;
+  stroke-dasharray: 1;
+}
+.mapa-inicio {
+  fill: var(--blanco);
+}
+.mapa-pin {
+  fill: var(--coral);
+}
+.mapa-letras {
+  fill: var(--blanco);
+  font-size: 19px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--noche);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.mapa-letras .mapa-chica {
+  font-size: 15px;
+  font-weight: 500;
+  fill: #c9cde3;
+}
+
+.llegar-texto {
+  max-width: 33rem;
+}
+
+.llegar-texto h2 {
+  font-size: clamp(2.5rem, 4.8vw, 5rem);
+}
+
+.llegar address {
+  margin: 1.5rem 0 1.6rem;
+  font-style: normal;
+}
+
+@media (max-width: 900px) {
+  .llegar {
+    display: block;
+    min-height: 0;
+    padding-top: 0;
+  }
+  .mapa {
+    position: static;
+    width: calc(100% + var(--margen) * 2);
+    max-width: none;
+    height: 100vw;
+    margin-inline: calc(var(--margen) * -1);
+    mask-image: linear-gradient(to top, transparent, #000 13%);
+    mask-composite: add;
+  }
+}
+
+/* ---------- Preguntas ---------- */
+
+.preguntas {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(2rem, 6vw, 7rem);
+  padding: var(--aire) var(--margen) calc(var(--aire) + var(--radio));
+  background: var(--blanco);
+}
+
+.preguntas details {
+  interpolate-size: allow-keywords;
+  border-bottom: 1px solid var(--linea);
+}
+
+.preguntas details::details-content {
+  overflow: clip;
+  height: 0;
+  transition:
+    height 320ms var(--salida),
+    content-visibility 320ms allow-discrete;
+}
+
+.preguntas details[open]::details-content {
+  height: auto;
+}
+
+.preguntas summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.35rem 0 1.1rem;
+  font-size: clamp(1.35rem, 2vw, 1.85rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  list-style: none;
+  cursor: pointer;
+}
+
+.preguntas summary::-webkit-details-marker {
+  display: none;
+}
+
+.preguntas summary svg {
+  flex: none;
+  width: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.preguntas .palo {
+  transform-origin: center;
+  transition: transform 200ms var(--salida);
+}
+
+.preguntas details[open] .palo {
+  transform: scaleY(0);
+}
+
+.preguntas details p {
+  max-width: 32em;
+  padding-bottom: 1.6rem;
+  color: var(--gris);
+}
+
+@media (max-width: 900px) {
+  .preguntas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Pie ---------- */
+
+.pie {
+  --foco: var(--noche);
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 7rem);
+  padding: clamp(4rem, 7.5vw, 7.5rem) var(--margen) clamp(7rem, 9vw, 9rem);
+  background: var(--coral);
+}
+
+main + .pie {
+  margin-top: calc(var(--radio) * -1);
+}
+
+.pie-sello {
+  width: min(100%, 30rem);
+  color: var(--blanco);
+}
+
+.pie-llamado {
+  font-size: clamp(1.6rem, 2.4vw, 2.4rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.pie-telefono {
+  display: inline-block;
+  margin: 0.25rem 0 1.25rem;
+  font-size: clamp(3rem, 8.2vw, 9rem);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pie-telefono:hover {
+  color: var(--blanco);
+}
+
+.pie-redes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.75rem;
+  margin: 1rem 0 0.75rem;
+}
+
+.pie-redes a {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 3rem;
+  font-weight: 600;
+}
+
+.pie-redes a:hover {
+  color: var(--blanco);
+}
+
+.pie-redes .icono {
+  width: 1.75rem;
+  stroke-width: 1.7;
+}
+
+@media (max-width: 900px) {
+  .pie {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pie-sello {
+    width: 62vw;
+  }
+  .pie-telefono {
+    font-size: 14.6vw;
+  }
+}
+
+/* ---------- Movimiento al bajar ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Cada ingrediente que se escoge cae sobre la pizza */
+  @keyframes cae-pieza {
+    from {
+      opacity: 0;
+      transform: translateY(-40%) scale(1.9);
+    }
+  }
+  .pizza-real .pieza {
+    animation: cae-pieza 340ms var(--salida) backwards;
+  }
+
+  @supports (animation-timeline: view()) {
+    @keyframes rueda {
+      from {
+        transform: translateX(-75%) rotate(-150deg);
+      }
+    }
+    @keyframes corre {
+      from {
+        transform: translateX(8vw);
+      }
+      to {
+        transform: translateX(calc(100vw - 100%));
+      }
+    }
+    @keyframes abre {
+      from {
+        clip-path: inset(9% 11% round 3.5rem);
+      }
+      to {
+        clip-path: inset(0 round 0rem);
+      }
+    }
+    @keyframes acerca {
+      from {
+        scale: 1.18;
+      }
+    }
+    @keyframes enciende {
+      from {
+        opacity: 0.14;
+      }
+    }
+    @keyframes brota {
+      from {
+        opacity: 0;
+        transform: scale(0.3) rotate(-80deg);
+      }
+    }
+    @keyframes llena {
+      from {
+        transform: scaleX(0);
+      }
+    }
+    @keyframes abren {
+      from {
+        clip-path: inset(0 0 100% round 1.1rem);
+      }
+      to {
+        clip-path: inset(0 round 1.1rem);
+      }
+    }
+    @keyframes abren-chica {
+      from {
+        clip-path: inset(0 100% 0 0 round 99px);
+      }
+      to {
+        clip-path: inset(0 round 99px);
+      }
+    }
+    @keyframes trazar {
+      from {
+        stroke-dashoffset: 1;
+      }
+      to {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    .menu-mini {
+      animation: rueda linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 34%;
+    }
+
+    @media (min-width: 901px) {
+      .fotos {
+        view-timeline: --fotos block;
+      }
+      .cinta {
+        overflow: visible;
+        width: max-content;
+        animation: corre linear both;
+        animation-timeline: --fotos;
+        animation-range: cover 18% cover 84%;
+      }
+    }
+
+    .lugar {
+      view-timeline: --lugar block;
+    }
+    .lugar-ventana {
+      animation: abre linear both;
+      animation-timeline: --lugar;
+      animation-range: entry 10% entry 90%;
+    }
+    .lugar-foto {
+      animation: acerca linear both;
+      animation-timeline: --lugar;
+      animation-range: entry 0% exit 100%;
+    }
+
+    .resenas-frase {
+      view-timeline: --frase block;
+    }
+    .resenas-frase blockquote span {
+      animation: enciende linear both;
+      animation-timeline: --frase;
+      animation-range: cover calc(16% + var(--i) * 4.5%) cover calc(25% + var(--i) * 4.5%);
+    }
+
+    .resenas-rebanadas {
+      view-timeline: --rebanadas block;
+    }
+    .resenas-rebanadas > span {
+      animation: brota linear both;
+      animation-timeline: --rebanadas;
+      animation-range: cover calc(4% + var(--i) * 1.1%) cover calc(14% + var(--i) * 1.1%);
+    }
+
+    .resenas-barra {
+      transform-origin: left;
+      animation: llena var(--salida) both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
+
+    .semana {
+      view-timeline: --semana block;
+    }
+    .semana li:not([data-cerrado]) .semana-barra {
+      animation: abren linear both;
+      animation-timeline: --semana;
+      animation-range: entry 25% cover 42%;
+    }
+
+    .llegar {
+      view-timeline: --llegar block;
+    }
+    .mapa-ruta {
+      animation: trazar linear both;
+      animation-timeline: --llegar;
+      animation-range: entry 45% contain 5%;
+    }
+    .mapa-letrero {
+      animation: viaja linear both;
+      animation-timeline: --llegar;
+      animation-range: entry 45% contain 5%;
+    }
+
+    @media (max-width: 900px) {
+      .semana li:not([data-cerrado]) .semana-barra {
+        animation-name: abren-chica;
+      }
+      .mapa {
+        view-timeline: --mapa block;
+      }
+      :is(.mapa-ruta, .mapa-letrero) {
+        animation-timeline: --mapa;
+        animation-range: cover 30% cover 62%;
+      }
+    }
+  }
+}

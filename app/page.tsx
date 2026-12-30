@@ -1,27 +1,40 @@
 import { Analytics } from "@vercel/analytics/next";
 import Image from "next/image";
 import Link from "next/link";
+import { Fragment } from "react";
 import { Armar } from "@/components/Armar";
-import { AvisoDePedidos, EstadoAbierto } from "@/components/Estado";
+import { AvisoDePedidos } from "@/components/Estado";
 import { Icono } from "@/components/Iconos";
 import { Logo } from "@/components/Logo";
 import { Mapa } from "@/components/Mapa";
 import { Menu } from "@/components/Menu";
+import { Nav } from "@/components/Nav";
 import { Pedido } from "@/components/Pedido";
+import { Portada } from "@/components/Portada";
 import { Semana } from "@/components/Semana";
 import { ProveedorTienda } from "@/components/Tienda";
 import { armar, negocio, pesos } from "@/lib/datos";
 import { tiendaGuardada } from "@/lib/servidor/tienda";
 import type { Tienda } from "@/lib/tienda";
-import fachada from "@/public/fotos/fachada.jpg";
 import letrero from "@/public/fotos/letrero.jpg";
-import pizzaChampironi from "@/public/fotos/pizza-champironi.webp";
 import fotoChampironi from "@/public/fotos/champironi.jpg";
 import fotoHawaiana from "@/public/fotos/pepperoni-hawaiana.jpg";
 import fotoMexicana from "@/public/fotos/chiperoni-mexicana.jpg";
 import fotoRagazza from "@/public/fotos/ragazza.jpg";
+import "./inicio.css";
 
 const { resenas } = negocio;
+
+const fotos = [
+  {
+    foto: fotoMexicana,
+    alt: "Pizza con pepperoni y jalapeño de un lado, y tocino, pimiento, chorizo y jitomate del otro",
+    pie: "Chiperoni y Mexicana, en la misma caja",
+  },
+  { foto: fotoChampironi, alt: "Pizza de pepperoni y champiñón sobre papel de cuadros", pie: "Champironi" },
+  { foto: fotoRagazza, alt: "Pizza Ragazza con piña, champiñón, chorizo, pimiento y aceituna", pie: "Ragazza, la de siete ingredientes" },
+  { foto: fotoHawaiana, alt: "Pizza con pepperoni de un lado, y jamón con piña del otro", pie: "Pepperoni y Hawaiana" },
+];
 
 const preguntasDe = ({ domicilio, envio, lista }: Tienda) => [
   {
@@ -77,111 +90,66 @@ export default async function Inicio() {
         Ir al menú
       </a>
 
-      <header className="portada">
-        <Image src={fachada} alt="La pizzería de noche: casa blanca con techo de teja, faroles encendidos y el letrero de madera" preload fill sizes="(max-width: 900px) 300vw, 100vw" className="portada-foto" />
-        <div className="portada-sombra" />
-        <nav className="nav" aria-label="Principal">
-          <a href="#inicio" className="nav-logo">
-            <Logo forma="nombre" titulo={negocio.nombre} />
-          </a>
-          <ul>
-            <li>
-              <a href="#menu">Menú</a>
-            </li>
-            <li className="nav-ancha">
-              <a href="#arma">Arma la tuya</a>
-            </li>
-            <li className="nav-ancha">
-              <a href="#resenas">Reseñas</a>
-            </li>
-            <li className="nav-ancha">
-              <a href="#horario">Horario</a>
-            </li>
-            <li>
-              <a href="#llegar">Cómo llegar</a>
-            </li>
-          </ul>
-        </nav>
-        <div className="portada-texto" id="inicio">
-          <h1>
-            En Tapalpa, la pizza <span>sabe especial</span>
-          </h1>
-          <div className="portada-abajo">
-            <EstadoAbierto />
-            <p>{tienda.domicilio ? "Come aquí, pide para llevar o a domicilio." : "Come aquí o pide para llevar."}</p>
-            <div className="portada-acciones">
-              <a className="boton" href="#menu">
-                Ver el menú
-              </a>
-              <a className="boton-texto" href={`tel:${negocio.telefonoEnlace}`}>
-                Llamar
-              </a>
-            </div>
-          </div>
-        </div>
+      <header>
+        <Nav />
       </header>
+      <Portada domicilio={tienda.domicilio} />
 
       <main>
-        <section className="tamano" aria-labelledby="t-tamano">
-          <h2 id="t-tamano">
-            <span className="tamano-numero">40</span>&nbsp;<span className="tamano-unidad">cm</span>
-          </h2>
-          <div className="tamano-caja">
-            <Image src={pizzaChampironi} alt="Pizza Champironi vista desde arriba, con pepperoni y champiñón" sizes="(max-width: 900px) 100vw, 60vw" className="tamano-pizza" />
-          </div>
-          <p>Un solo tamaño, para compartir. Escoge una de la casa o arma la tuya desde {pesos(armar.primero)}.</p>
+        <section className="menu hoja-pagina" id="menu" aria-labelledby="t-menu">
+          <Menu>
+            <h2 id="t-menu">Once pizzas de la casa</h2>
+            <AvisoDePedidos />
+          </Menu>
         </section>
 
-        <section className="menu" id="menu" aria-labelledby="t-menu">
-          <h2 id="t-menu">Once pizzas de la casa</h2>
-          <AvisoDePedidos />
-          <Menu />
-        </section>
-
-        <section className="armar" id="arma">
+        <section className="armar hoja-pagina" id="arma">
           <Armar />
         </section>
 
-        <section className="fotos" aria-labelledby="t-fotos">
+        <section className="fotos hoja-pagina" aria-labelledby="t-fotos">
           <h2 id="t-fotos">Así salen de la cocina</h2>
-          <figure className="foto-a">
-            <Image src={fotoMexicana} alt="Pizza con pepperoni y jalapeño de un lado, y tocino, pimiento, chorizo y jitomate del otro" sizes="(max-width: 900px) 100vw, 62vw" />
-            <figcaption>Chiperoni y Mexicana, en la misma caja</figcaption>
-          </figure>
-          <figure className="foto-b">
-            <Image src={fotoChampironi} alt="Pizza de pepperoni y champiñón sobre papel de cuadros" sizes="(max-width: 900px) 60vw, 30vw" />
-            <figcaption>Champironi</figcaption>
-          </figure>
-          <figure className="foto-c">
-            <Image src={fotoRagazza} alt="Pizza Ragazza con piña, champiñón, chorizo, pimiento y aceituna" sizes="(max-width: 900px) 100vw, 45vw" />
-            <figcaption>Ragazza, la de siete ingredientes</figcaption>
-          </figure>
-          <figure className="foto-d">
-            <Image src={fotoHawaiana} alt="Pizza con pepperoni de un lado, y jamón con piña del otro" sizes="(max-width: 900px) 100vw, 45vw" />
-            <figcaption>Pepperoni y Hawaiana</figcaption>
-          </figure>
-        </section>
-
-        <section className="lugar" aria-labelledby="t-lugar">
-          <Image src={letrero} alt="Letrero redondo de madera tallada con el logotipo y la frase «sabe especial», junto a los faroles del balcón" fill sizes="(max-width: 900px) 200vw, 100vw" className="lugar-foto" />
-          <div className="lugar-texto">
-            <h2 id="t-lugar">Busca el letrero de madera</h2>
-            <p>
-              Estamos en una casa de teja con balcones, en la esquina de Morelos e Independencia. El ambiente es relajado y es buen lugar para
-              venir con niños.
-            </p>
+          <div className="cinta">
+            {fotos.map(({ foto, alt, pie }) => (
+              <figure key={pie} style={{ ["--forma" as string]: foto.width / foto.height }}>
+                <Image src={foto} alt={alt} sizes="(max-width: 900px) 84vw, 60vw" />
+                <figcaption>{pie}</figcaption>
+              </figure>
+            ))}
           </div>
         </section>
 
-        <section className="resenas" id="resenas" aria-labelledby="t-resenas">
+        <section className="lugar" aria-labelledby="t-lugar">
+          <div className="lugar-ventana">
+            <Image src={letrero} alt="Letrero redondo de madera tallada con el logotipo y la frase «sabe especial», junto a los faroles del balcón" fill sizes="(max-width: 900px) 160vw, 100vw" className="lugar-foto" />
+            <div className="lugar-texto">
+              <h2 id="t-lugar">Busca el letrero de madera</h2>
+              <p>
+                Estamos en una casa de teja con balcones, en la esquina de Morelos e Independencia. El ambiente es relajado y es buen lugar para
+                venir con niños.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="resenas hoja-pagina" id="resenas" aria-labelledby="t-resenas">
           <figure className="resenas-frase">
-            <blockquote>«{resenas.frase}»</blockquote>
+            <blockquote>
+              {`«${resenas.frase}»`.split(" ").map((palabra, i) => (
+                <Fragment key={i}>
+                  {i > 0 && " "}
+                  <span style={{ ["--i" as string]: i }}>{palabra}</span>
+                </Fragment>
+              ))}
+            </blockquote>
             <figcaption>De una reseña de cinco estrellas en Google</figcaption>
           </figure>
 
           <div className="resenas-rebanadas" aria-hidden="true">
             {Array.from({ length: resenas.total }, (_, i) => (
-              <Logo key={i} forma="rebanada" className={i < resenas.cincoEstrellas ? undefined : "apagada"} />
+              <span key={i} className={i < resenas.cincoEstrellas ? undefined : "apagada"} style={{ ["--i" as string]: i }}>
+                <Logo forma="rebanada" />
+              </span>
             ))}
           </div>
 
@@ -220,12 +188,12 @@ export default async function Inicio() {
           </div>
         </section>
 
-        <section className="horario" id="horario" aria-labelledby="t-horario">
+        <section className="horario hoja-pagina" id="horario" aria-labelledby="t-horario">
           <h2 id="t-horario">Abrimos de jueves a domingo</h2>
           <Semana />
         </section>
 
-        <section className="llegar" id="llegar" aria-labelledby="t-llegar">
+        <section className="llegar hoja-pagina" id="llegar" aria-labelledby="t-llegar">
           <Mapa />
           <div className="llegar-texto">
             <h2 id="t-llegar">A unos 400 metros de la plaza, derecho por Morelos</h2>
@@ -238,10 +206,9 @@ export default async function Inicio() {
               Abrir en Google Maps
             </a>
           </div>
-
         </section>
 
-        <section className="preguntas" aria-labelledby="t-preguntas">
+        <section className="preguntas hoja-pagina" aria-labelledby="t-preguntas">
           <h2 id="t-preguntas">Antes de venir</h2>
           <div>
             {preguntasDe(tienda).map(({ p, r }, i) => (
@@ -260,7 +227,7 @@ export default async function Inicio() {
         </section>
       </main>
 
-      <footer className="pie">
+      <footer className="pie hoja-pagina">
         <Logo forma="sello" titulo={`${negocio.nombre}, ${negocio.lema.toLowerCase()}`} className="pie-sello" />
         <div className="pie-texto">
           <p className="pie-llamado">¿Hoy toca pizza?</p>
@@ -283,7 +250,7 @@ export default async function Inicio() {
             ))}
           </ul>
           <p>
-            <Link href="/privacidad">Aviso de privacidad</Link>
+            <Link href="/privacidad" prefetch={false}>Aviso de privacidad</Link>
           </p>
         </div>
       </footer>

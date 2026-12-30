@@ -1,8 +1,22 @@
 import { mapa } from "@/lib/mapa";
 
+/** Los pasos del letrero por la ruta, de la plaza a la pizzería. */
+const viaje = (() => {
+  const puntos = mapa.ruta.slice(1).split("L").map((p) => p.split(" ").map(Number));
+  const largos = puntos.map(([x, y], i) => (i ? Math.hypot(x - puntos[i - 1][0], y - puntos[i - 1][1]) : 0));
+  const total = largos.reduce((a, b) => a + b);
+  const [llegaX, llegaY] = [mapa.destino[0] + 12, mapa.destino[1] - 4];
+  let va = 0;
+  const pasos = puntos.map(([x, y], i) => {
+    va += largos[i];
+    const ultimo = i === puntos.length - 1;
+    return `${((va / total) * 100).toFixed(1)}%{transform:translate(${ultimo ? llegaX : x}px,${ultimo ? llegaY : y}px)}`;
+  });
+  return { llega: `translate(${llegaX}px,${llegaY}px)`, pasos: `@keyframes viaja{${pasos.join("")}}` };
+})();
+
 export function Mapa() {
   const [ix, iy] = mapa.inicio;
-  const [dx, dy] = mapa.destino;
   return (
     <svg
       className="mapa"
@@ -29,7 +43,8 @@ export function Mapa() {
           Independencia
         </text>
       </g>
-      <g transform={`translate(${dx + 12} ${dy - 4})`}>
+      <style>{viaje.pasos}</style>
+      <g className="mapa-letrero" style={{ transform: viaje.llega }}>
         <circle r="27" className="mapa-pin" />
         <svg x="-19" y="-12" width="38" height="24" viewBox="0 0 240 150" color="#fff">
           <use href="/logo.svg#rebanada" />

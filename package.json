@@ -10,6 +10,7 @@
     "test": "node --import tsx --import ./tests/preparar.mjs --test tests/*.test.ts",
     "panel:enlace": "vercel env run -e production -- node scripts/enlace.mjs",
     "panel:enlace:local": "node --env-file=.env.local scripts/enlace.mjs",
+    "hornear": "node --import tsx scripts/hornear.mjs",
     "ejemplo": "node --env-file=.env.local --import tsx --import ./scripts/cargador.mjs scripts/ejemplo.mts"
   },
   "dependencies": {

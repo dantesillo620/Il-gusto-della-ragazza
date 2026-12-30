@@ -21,9 +21,10 @@ npm run dev
 
 - **Precios, pizzas, bebidas, horario de siempre, teléfono y dirección:** `lib/datos.ts`
 - **Pasar de propuesta a sitio oficial:** `esPropuesta = false` en `lib/datos.ts`
-- **Fotos:** `public/fotos`
+- **Recetas de las pizzas:** `lib/datos.ts` y después `npm run hornear`, que vuelve a armar las fotos del menú. Una prueba avisa si se olvida
+- **Fotos:** `public/fotos`; las del menú, `public/pizza` y `lib/fotos.ts`
 - **Festivos que marca el calendario del panel:** `lib/festivos.ts`
-- **Textos de la página:** `app/page.tsx`
+- **Textos de la página:** `components/Portada.tsx` y `app/page.tsx`; sus estilos, `app/inicio.css`
 - **Aviso de privacidad:** `app/privacidad/page.tsx`
 - **Días que abren o cierran fuera de lo normal, servicio a domicilio, costo del envío, tiempo de preparación, formas de pago, cuántas mesas hay, pausar pedidos:** en el panel, sin tocar código
 
@@ -56,6 +57,8 @@ nuevo → en preparación → listo → en camino → entregado
 
 ## Cómo está hecho
 
+- La portada (`components/Portada.tsx`) se mueve al bajar: la luna es su Champironi con luz de noche, se acerca, toma color y se parte. Lo hace el navegador con puro CSS; a los que no saben, `components/Avance.tsx` les va diciendo cuánto se ha bajado. Con el movimiento reducido, o sin JavaScript, son dos partes fijas. Las demás secciones solo se animan en los navegadores que lo hacen solos.
+- Las once fotos del menú y las de «Arma la tuya» son montajes: `npm run hornear` acomoda sobre la masa los ingredientes de `scripts/horno`. Para usar la foto real de una pizza, se cambia en `lib/fotos.ts`.
 - La base de datos es Postgres. Los cambios a su estructura van en `bd/`, en archivos numerados que se aplican solos antes de cada `dev` y de cada `build`. Un archivo ya publicado no se edita: se agrega otro.
 - Los precios, el horario y los datos se revisan con las mismas reglas en el navegador y en el servidor (`lib/solicitud.ts`). El servidor es el que manda. Escribir un precio a mano solo se puede desde el panel, con la sesión abierta.
 - La cuenta de una mesa no es una tabla aparte: cada cosa que piden es un pedido normal con su número de mesa, y la cuenta son los que faltan de cobrar (`lib/mesas.ts`). Al cobrar se manda el total que se veía en pantalla; si otro equipo agregó algo mientras tanto, no se cobra y se enseña la cuenta nueva.
@@ -70,4 +73,4 @@ Cada push a `main` publica la página en Vercel. La base de datos es `ragazza-db
 
 ## Origen del contenido
 
-Logotipo, menú (enero de 2026), horario y fotos salen de lo que la pizzería publicó en su ficha de Google Maps. El mapa usa datos de OpenStreetMap (ODbL).
+Logotipo, menú (enero de 2026), horario y fotos salen de lo que la pizzería publicó en su ficha de Google Maps. En la foto de la casa se quitó el cielo para poner la luna de la portada. Los ingredientes de los montajes están recortados de esas mismas fotos, menos el salami, la salchicha, la carne molida y la cebolla, que no salen en ninguna y se recrearon. El mapa usa datos de OpenStreetMap (ODbL).

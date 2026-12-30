@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   armar,
   casiDeLaCasa,
@@ -14,12 +14,21 @@ import {
 } from "@/lib/datos";
 import { claveArmada } from "@/lib/carta";
 import { cambiar, usePedido } from "@/lib/pedido";
-import { IconoIngrediente, PizzaDibujada } from "./Pizza";
+import { MuestraIngrediente, PizzaReal } from "./PizzaReal";
 
 export function Armar() {
   const [lleva, setLleva] = useState<Ingrediente[]>(["jamon", "jalapeno"]);
   const [queso, setQueso] = useState(false);
   const { cantidadDe } = usePedido();
+
+  // Las fotos de los ingredientes se cargan hasta que alguien se acerca a esta parte
+  const caja = useRef<HTMLDivElement>(null);
+  const [cerca, setCerca] = useState(false);
+  useEffect(() => {
+    const ojo = new IntersectionObserver(([e]) => e.isIntersecting && setCerca(true), { rootMargin: "900px 0px" });
+    ojo.observe(caja.current!);
+    return () => ojo.disconnect();
+  }, []);
 
   const casa = pizzaDeLaCasa(lleva);
   const casi = casiDeLaCasa(lleva).slice(0, 2);
@@ -30,9 +39,9 @@ export function Armar() {
   const alternar = (id: Ingrediente) => setLleva((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
 
   return (
-    <div className="armar-rejilla">
+    <div className="armar-rejilla" ref={caja} data-cerca={cerca || undefined}>
       <div className="armar-pizza">
-        <PizzaDibujada lleva={lleva} quesoExtra={queso} animar />
+        <PizzaReal lleva={lleva} quesoExtra={queso} />
       </div>
 
       <div className="armar-panel">
@@ -45,7 +54,7 @@ export function Armar() {
         <div className="fichas" role="group" aria-label="Ingredientes">
           {ingredientes.map((i) => (
             <button key={i.id} type="button" className="ficha" aria-pressed={lleva.includes(i.id)} onClick={() => alternar(i.id)}>
-              <IconoIngrediente id={i.id} />
+              <MuestraIngrediente id={i.id} />
               {i.nombre}
             </button>
           ))}
